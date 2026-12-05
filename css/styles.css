@@ -1,15 +1,9 @@
 :root {
   --bg-gradient: linear-gradient(
     180deg,
-    #f6de96 0%,
-    #f2da95 12.5%,
-    #e9d391 25%,
-    #d9c58c 37.5%,
-    #c3b285 50%,
-    #a99c7d 62.5%,
-    #918777 75%,
-    #807973 87.5%,
-    #767171 100%
+    #e8ecf2 0%,
+    #dfe4ec 48%,
+    #d3dae5 100%
   );
   --navy-ink: #1a3c70;
   --store-surface: linear-gradient(180deg, rgba(79, 132, 212, 0.94) 0%, rgba(56, 104, 184, 0.96) 100%);
@@ -35,7 +29,7 @@ body {
   height: 100%;
   overflow: hidden;
   font-family: "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", "Segoe UI", sans-serif;
-  background: #182334;
+  background: #dfe4ec;
   color: #111827;
   user-select: none;
 }
@@ -106,20 +100,6 @@ body {
   height: 100%;
   object-fit: contain;
   pointer-events: none;
-  -webkit-mask-image: linear-gradient(
-    180deg,
-    transparent 0%,
-    #000 2.5%,
-    #000 97.5%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    180deg,
-    transparent 0%,
-    #000 2.5%,
-    #000 97.5%,
-    transparent 100%
-  );
 }
 
 .hotspot {
@@ -1186,7 +1166,7 @@ body {
 
 /* ==================== FULLSCREEN ENDLESS RHYTHM GAME SCREEN ==================== */
 .screen--game {
-  background: #c3bcb2;
+  background: #dfe4ec;
   background-image: var(--game-bg-image, url("../assets/game-bg.jpg"));
   background-size: cover;
   background-position: center;
