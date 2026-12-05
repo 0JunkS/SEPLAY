@@ -2,6 +2,7 @@
   const SHAPE_TYPES = ["circle", "triangle", "diamond", "pentagon"];
   const MAX_LIVES = 5;
   const NOTES_PER_BOSS = 14;
+  const HOLD_NOTE_PROBABILITY = 0.25; // 1/4 chance for a vertical long hold shape
 
   const SHAPE_PALETTE = {
     circle: { fill: "#c5e0b4", outline: "#89bc6f" },
@@ -95,6 +96,21 @@
     playHit(combo) {
       const pitch = Math.min(880, 440 + combo * 14);
       this.playTone(pitch, 0.085, "sine", 0.09);
+    }
+
+    playHoldStart(combo) {
+      const pitch = Math.min(760, 390 + combo * 10);
+      this.playTone(pitch, 0.11, "triangle", 0.085);
+    }
+
+    playHoldRelease(combo) {
+      const base = Math.min(920, 480 + combo * 14);
+      this.playTone(base, 0.08, "sine", 0.09);
+      window.setTimeout(() => this.playTone(base * 1.25, 0.11, "sine", 0.095), 45);
+    }
+
+    playMiss() {
+      this.playTone(190, 0.14, "sawtooth", 0.055);
     }
 
     playBossTap(tapCount, requiredTaps) {
@@ -247,6 +263,8 @@
       this.notes = [];
       this.bosses = [];
       this.ripples = [];
+      this.feedbacks = [];
+      this.heldKeys = new Set();
 
       this.nextSpawnAt = 0;
       this.notesSinceBoss = 0;
@@ -266,7 +284,10 @@
 
       this.handleResize = this.resize.bind(this);
       this.handlePointerDown = this.onPointerDown.bind(this);
+      this.handlePointerUp = this.onPointerUp.bind(this);
       this.handleKeyDown = this.onKeyDown.bind(this);
+      this.handleKeyUp = this.onKeyUp.bind(this);
+      this.handleBlur = this.onBlur.bind(this);
     }
 
     setBackgroundImage(url) {
@@ -326,6 +347,8 @@
       this.notes = [];
       this.bosses = [];
       this.ripples = [];
+      this.feedbacks = [];
+      this.heldKeys.clear();
 
       this.nextSpawnAt = 600;
       this.notesSinceBoss = 0;
@@ -342,7 +365,11 @@
       this.resize();
       window.addEventListener("resize", this.handleResize);
       this.canvas.addEventListener("pointerdown", this.handlePointerDown);
+      window.addEventListener("pointerup", this.handlePointerUp);
+      window.addEventListener("pointercancel", this.handlePointerUp);
       window.addEventListener("keydown", this.handleKeyDown);
+      window.addEventListener("keyup", this.handleKeyUp);
+      window.addEventListener("blur", this.handleBlur);
 
       this.running = true;
       this.startPerf = performance.now();
@@ -365,9 +392,14 @@
         cancelAnimationFrame(this.rafId);
         this.rafId = 0;
       }
+      this.heldKeys.clear();
       window.removeEventListener("resize", this.handleResize);
       this.canvas.removeEventListener("pointerdown", this.handlePointerDown);
+      window.removeEventListener("pointerup", this.handlePointerUp);
+      window.removeEventListener("pointercancel", this.handlePointerUp);
       window.removeEventListener("keydown", this.handleKeyDown);
+      window.removeEventListener("keyup", this.handleKeyUp);
+      window.removeEventListener("blur", this.handleBlur);
     }
 
     addScore(points) {
@@ -426,10 +458,23 @@
       const pauseStart = elapsed + timings.fallToPauseMs;
       const dashStart = pauseStart + timings.pauseMs;
       const alignAt = dashStart + timings.dashMs;
+      const isHold = Math.random() < HOLD_NOTE_PROBABILITY;
+      const intensity = Math.min(1, Math.max(0, elapsed / 90000));
+      const holdDurationMs = isHold
+        ? Math.round((680 + Math.random() * 320) * (1 - 0.18 * intensity))
+        : 0;
+      const releaseAt = alignAt + holdDurationMs;
+      const releaseEarlyWindowMs = isHold ? Math.max(185, timings.hitWindowMs + 40) : 0;
+      const releaseLateWindowMs = isHold ? Math.max(240, timings.hitWindowMs + 95) : 0;
 
       this.notes.push({
         shape,
         lane,
+        isHold,
+        holdDurationMs,
+        releaseAt,
+        releaseEarlyWindowMs,
+        releaseLateWindowMs,
         spawnAt: elapsed,
         fallToPauseMs: timings.fallToPauseMs,
         pauseMs: timings.pauseMs,
@@ -438,22 +483,54 @@
         pauseStart,
         dashStart,
         alignAt,
-        state: "active", // active | fading_hit | missed
+        state: "active", // active | holding | fading_hit | missed
+        holdStartAt: 0,
+        holdInput: null,
+        holdMissedAt: 0,
+        lastHoldPulseAt: 0,
         fadeStart: 0,
         outlineFadeStart: 0,
       });
 
       this.notesSinceBoss += 1;
-      this.nextSpawnAt = elapsed + timings.spawnIntervalMs;
+      this.nextSpawnAt = elapsed + timings.spawnIntervalMs + holdDurationMs;
+    }
+
+    addFeedback(x, y, text, color, elapsed) {
+      this.feedbacks.push({ x, y, text, color, createdAt: elapsed });
     }
 
     applyMiss() {
       this.combo = 0;
       this.lives = Math.max(0, this.lives - 1);
+      this.sound.playMiss();
       this.emitHud();
       if (this.lives <= 0) {
         this.finishRun();
       }
+    }
+
+    getNoteTimeBounds(note, elapsed) {
+      if (!note.isHold) {
+        const t = note.state === "fading_hit" ? note.fadeStart : elapsed;
+        return { tHead: t, tTail: t };
+      }
+      if (note.state === "holding") {
+        return {
+          tHead: note.alignAt,
+          tTail: Math.min(note.alignAt, elapsed - note.holdDurationMs),
+        };
+      }
+      if (note.state === "fading_hit") {
+        return { tHead: note.alignAt, tTail: note.alignAt };
+      }
+      if (note.state === "missed" && note.holdMissedAt > 0) {
+        const dt = elapsed - note.holdMissedAt;
+        const tHead = note.alignAt + dt;
+        const tTail = Math.min(tHead, note.holdMissedAt - note.holdDurationMs + dt);
+        return { tHead, tTail };
+      }
+      return { tHead: elapsed, tTail: elapsed - note.holdDurationMs };
     }
 
     tick(elapsed) {
@@ -464,13 +541,48 @@
 
       const metrics = this.getLayoutMetrics();
 
-      // Update falling notes
+      // Update falling notes & active holds
       for (let i = this.notes.length - 1; i >= 0; i -= 1) {
         const note = this.notes[i];
         if (note.state === "active") {
           if (elapsed > note.alignAt + note.hitWindowMs) {
             note.state = "missed";
             note.outlineFadeStart = elapsed;
+            this.addFeedback(
+              metrics.laneX[note.lane],
+              metrics.targetY - metrics.shapeRadius * 1.3,
+              "MISS",
+              "#dc3d3d",
+              elapsed
+            );
+            this.applyMiss();
+            if (!this.running) return;
+          }
+        } else if (note.state === "holding") {
+          if (elapsed - note.lastHoldPulseAt >= 180 && elapsed < note.releaseAt) {
+            note.lastHoldPulseAt = elapsed;
+            this.addScore(15);
+            this.emitHud();
+            this.ripples.push({
+              x: metrics.laneX[note.lane],
+              y: metrics.targetY,
+              color: SHAPE_PALETTE[note.shape].outline,
+              radius: metrics.shapeRadius * 1.3,
+              createdAt: elapsed,
+            });
+          }
+          if (elapsed > note.releaseAt + note.releaseLateWindowMs) {
+            note.state = "missed";
+            note.holdMissedAt = elapsed;
+            note.outlineFadeStart = elapsed;
+            note.holdInput = null;
+            this.addFeedback(
+              metrics.laneX[note.lane],
+              metrics.targetY - metrics.shapeRadius * 1.4,
+              "LATE",
+              "#dc3d3d",
+              elapsed
+            );
             this.applyMiss();
             if (!this.running) return;
           }
@@ -479,8 +591,9 @@
             this.notes.splice(i, 1);
           }
         } else if (note.state === "missed") {
-          const pos = this.getNotePosition(note, elapsed, metrics);
-          if (pos.y > metrics.h + metrics.shapeRadius * 2.2) {
+          const { tTail } = this.getNoteTimeBounds(note, elapsed);
+          const tailPos = this.getNotePosition(note, tTail, metrics);
+          if (tailPos.y > metrics.h + metrics.shapeRadius * 2.2) {
             this.notes.splice(i, 1);
           }
         }
@@ -511,6 +624,13 @@
           this.ripples.splice(i, 1);
         }
       }
+
+      // Update floating feedback labels
+      for (let i = this.feedbacks.length - 1; i >= 0; i -= 1) {
+        if (elapsed - this.feedbacks[i].createdAt >= 480) {
+          this.feedbacks.splice(i, 1);
+        }
+      }
     }
 
     getNotePosition(note, elapsed, metrics) {
@@ -520,8 +640,8 @@
       const targetY = metrics.targetY;
 
       if (elapsed < note.pauseStart) {
-        const p = Math.max(0, (elapsed - note.spawnAt) / note.fallToPauseMs);
-        const eased = p * (0.45 + 0.55 * p);
+        const p = (elapsed - note.spawnAt) / note.fallToPauseMs;
+        const eased = p < 0 ? p * 0.45 : p * (0.45 + 0.55 * p);
         return {
           x: metrics.centerX,
           y: startY + (pauseY - startY) * eased,
@@ -539,9 +659,32 @@
       };
     }
 
-    tryHitNote(note, elapsed) {
+    tryHitNote(note, elapsed, holdInput = null) {
       const delta = Math.abs(elapsed - note.alignAt);
       if (delta > note.hitWindowMs) return false;
+
+      const metrics = this.getLayoutMetrics();
+
+      if (note.isHold) {
+        note.state = "holding";
+        note.holdStartAt = elapsed;
+        note.lastHoldPulseAt = elapsed;
+        note.holdInput = holdInput;
+        this.hits += 1;
+        this.combo += 1;
+        if (this.combo > this.maxCombo) this.maxCombo = this.combo;
+        this.addScore(60 + Math.min(this.combo, 30) * 6);
+        this.sound.playHoldStart(this.combo);
+        this.addFeedback(
+          metrics.laneX[note.lane],
+          metrics.targetY - metrics.shapeRadius * 1.4,
+          "HOLD!",
+          "#1f4f8e",
+          elapsed
+        );
+        this.emitHud();
+        return true;
+      }
 
       note.state = "fading_hit";
       note.fadeStart = elapsed;
@@ -552,6 +695,49 @@
       this.sound.playHit(this.combo);
       this.emitHud();
       return true;
+    }
+
+    releaseHoldNote(note, elapsed) {
+      if (!note || note.state !== "holding") return;
+      const metrics = this.getLayoutMetrics();
+      const targetX = metrics.laneX[note.lane];
+      const targetY = metrics.targetY;
+      note.holdInput = null;
+
+      if (elapsed < note.releaseAt - note.releaseEarlyWindowMs) {
+        note.state = "missed";
+        note.holdMissedAt = elapsed;
+        note.outlineFadeStart = elapsed;
+        this.addFeedback(targetX, targetY - metrics.shapeRadius * 1.4, "EARLY", "#dc3d3d", elapsed);
+        this.applyMiss();
+        return;
+      }
+
+      if (elapsed > note.releaseAt + note.releaseLateWindowMs) {
+        note.state = "missed";
+        note.holdMissedAt = elapsed;
+        note.outlineFadeStart = elapsed;
+        this.addFeedback(targetX, targetY - metrics.shapeRadius * 1.4, "LATE", "#dc3d3d", elapsed);
+        this.applyMiss();
+        return;
+      }
+
+      note.state = "fading_hit";
+      note.fadeStart = elapsed;
+      this.hits += 1;
+      this.combo += 1;
+      if (this.combo > this.maxCombo) this.maxCombo = this.combo;
+      this.addScore(150 + Math.min(this.combo, 30) * 12);
+      this.sound.playHoldRelease(this.combo);
+      this.ripples.push({
+        x: targetX,
+        y: targetY,
+        color: SHAPE_PALETTE[note.shape].outline,
+        radius: metrics.shapeRadius * 1.85,
+        createdAt: elapsed,
+      });
+      this.addFeedback(targetX, targetY - metrics.shapeRadius * 1.4, "CLEAR!", "#2f7d32", elapsed);
+      this.emitHud();
     }
 
     onPointerDown(event) {
@@ -622,7 +808,7 @@
         }
       }
 
-      if (bestNote && this.tryHitNote(bestNote, elapsed)) {
+      if (bestNote && this.tryHitNote(bestNote, elapsed, { type: "pointer", pointerId: event.pointerId })) {
         this.ripples.push({
           x: metrics.laneX[bestNote.lane],
           y: metrics.targetY,
@@ -633,10 +819,28 @@
       }
     }
 
+    onPointerUp(event) {
+      if (!this.running) return;
+      const elapsed = performance.now() - this.startPerf;
+      for (let i = 0; i < this.notes.length; i += 1) {
+        const note = this.notes[i];
+        if (
+          note.state === "holding" &&
+          note.holdInput &&
+          note.holdInput.type === "pointer" &&
+          note.holdInput.pointerId === event.pointerId
+        ) {
+          this.releaseHoldNote(note, elapsed);
+        }
+      }
+    }
+
     onKeyDown(event) {
       if (!this.running) return;
       const lane = LANE_KEY_MAP[event.code];
       if (lane === undefined) return;
+      if (event.repeat) return;
+      this.heldKeys.add(event.code);
       this.sound.unlock();
 
       const elapsed = performance.now() - this.startPerf;
@@ -654,7 +858,7 @@
         }
       }
 
-      if (bestNote && this.tryHitNote(bestNote, elapsed)) {
+      if (bestNote && this.tryHitNote(bestNote, elapsed, { type: "key", code: event.code, lane })) {
         this.ripples.push({
           x: metrics.laneX[lane],
           y: metrics.targetY,
@@ -663,6 +867,144 @@
           createdAt: elapsed,
         });
       }
+    }
+
+    onKeyUp(event) {
+      this.heldKeys.delete(event.code);
+      if (!this.running) return;
+      const lane = LANE_KEY_MAP[event.code];
+      if (lane === undefined) return;
+
+      // Keep holding if another key for the same lane is still pressed
+      for (const code of this.heldKeys) {
+        if (LANE_KEY_MAP[code] === lane) return;
+      }
+
+      const elapsed = performance.now() - this.startPerf;
+      for (let i = 0; i < this.notes.length; i += 1) {
+        const note = this.notes[i];
+        if (
+          note.state === "holding" &&
+          note.holdInput &&
+          note.holdInput.type === "key" &&
+          note.holdInput.lane === lane
+        ) {
+          this.releaseHoldNote(note, elapsed);
+        }
+      }
+    }
+
+    onBlur() {
+      this.heldKeys.clear();
+      if (!this.running) return;
+      const elapsed = performance.now() - this.startPerf;
+      for (let i = 0; i < this.notes.length; i += 1) {
+        if (this.notes[i].state === "holding") {
+          this.releaseHoldNote(this.notes[i], elapsed);
+        }
+      }
+    }
+
+    drawHoldNote(ctx, note, elapsed, metrics, shapeAlpha, shapeScale) {
+      const { tHead, tTail } = this.getNoteTimeBounds(note, elapsed);
+      const posHead = this.getNotePosition(note, tHead, metrics);
+      const posTail = this.getNotePosition(note, tTail, metrics);
+      const palette = SHAPE_PALETTE[note.shape];
+
+      if (tHead - tTail > 4) {
+        const steps = 18;
+        const points = [];
+        for (let s = 0; s <= steps; s += 1) {
+          const t = tTail + ((tHead - tTail) * s) / steps;
+          points.push(this.getNotePosition(note, t, metrics));
+        }
+
+        const traceBodyPath = () => {
+          ctx.beginPath();
+          ctx.moveTo(points[0].x, points[0].y);
+          for (let s = 1; s < points.length; s += 1) {
+            ctx.lineTo(points[s].x, points[s].y);
+          }
+        };
+
+        ctx.save();
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.globalAlpha = shapeAlpha * (note.state === "holding" ? 0.96 : 0.86);
+
+        traceBodyPath();
+        ctx.strokeStyle = palette.outline;
+        ctx.lineWidth = metrics.shapeRadius * 1.18 * shapeScale;
+        ctx.stroke();
+
+        traceBodyPath();
+        ctx.strokeStyle = palette.fill;
+        ctx.lineWidth = metrics.shapeRadius * 0.92 * shapeScale;
+        ctx.stroke();
+
+        traceBodyPath();
+        ctx.strokeStyle =
+          note.state === "holding" && elapsed >= note.releaseAt - note.releaseEarlyWindowMs
+            ? "rgba(255, 255, 255, 0.92)"
+            : "rgba(255, 255, 255, 0.5)";
+        ctx.lineWidth = metrics.shapeRadius * 0.24 * shapeScale;
+        ctx.stroke();
+
+        // Tail end cap marker
+        ctx.beginPath();
+        ctx.arc(posTail.x, posTail.y, metrics.shapeRadius * 0.34 * shapeScale, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = palette.outline;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (note.state === "holding") {
+        const targetX = metrics.laneX[note.lane];
+        const targetY = metrics.targetY;
+        const holdProgress = Math.max(
+          0,
+          Math.min(1, (elapsed - note.alignAt) / Math.max(1, note.holdDurationMs))
+        );
+        const inReleaseWindow = elapsed >= note.releaseAt - note.releaseEarlyWindowMs;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(
+          targetX,
+          targetY,
+          metrics.shapeRadius * (inReleaseWindow ? 1.48 : 1.32),
+          -Math.PI / 2,
+          -Math.PI / 2 + Math.PI * 2 * (1 - holdProgress)
+        );
+        ctx.strokeStyle = inReleaseWindow ? "#ffffff" : palette.outline;
+        ctx.lineWidth = inReleaseWindow ? 6 : 4.5;
+        ctx.lineCap = "round";
+        ctx.stroke();
+
+        if (inReleaseWindow) {
+          ctx.font = `900 ${Math.round(metrics.shapeRadius * 0.52)}px "Pretendard", "Noto Sans KR", sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "bottom";
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+          ctx.strokeText("떼기!", targetX, targetY - metrics.shapeRadius * 1.55);
+          ctx.fillStyle = "#1f4f8e";
+          ctx.fillText("떼기!", targetX, targetY - metrics.shapeRadius * 1.55);
+        }
+        ctx.restore();
+      }
+
+      drawFilledShape(
+        ctx,
+        note.shape,
+        posHead.x,
+        posHead.y,
+        metrics.shapeRadius * shapeScale,
+        shapeAlpha
+      );
     }
 
     render(elapsed) {
@@ -714,6 +1056,8 @@
           } else if (note.state === "missed") {
             const mp = Math.min(1, (elapsed - note.outlineFadeStart) / 180);
             outlineAlpha *= 1 - mp;
+          } else if (note.state === "holding") {
+            outlineScale *= 1 + 0.08 * Math.sin(elapsed * 0.025);
           }
 
           if (outlineAlpha > 0.01) {
@@ -733,6 +1077,7 @@
         const pos = this.getNotePosition(note, freezePos, metrics);
 
         if (
+          !note.isHold &&
           note.state === "active" &&
           (elapsed < note.pauseStart || elapsed >= note.dashStart)
         ) {
@@ -765,14 +1110,18 @@
         }
 
         if (shapeAlpha > 0.01) {
-          drawFilledShape(
-            ctx,
-            note.shape,
-            pos.x,
-            pos.y,
-            metrics.shapeRadius * shapeScale,
-            shapeAlpha
-          );
+          if (note.isHold) {
+            this.drawHoldNote(ctx, note, elapsed, metrics, shapeAlpha, shapeScale);
+          } else {
+            drawFilledShape(
+              ctx,
+              note.shape,
+              pos.x,
+              pos.y,
+              metrics.shapeRadius * shapeScale,
+              shapeAlpha
+            );
+          }
         }
       }
 
@@ -856,7 +1205,7 @@
       // Render hit ripples
       for (let i = 0; i < this.ripples.length; i += 1) {
         const rp = this.ripples[i];
-        const p = Math.min(1, (elapsed - rp.createdAt) / 260);
+        const p = Math.max(0, Math.min(1, (elapsed - rp.createdAt) / 260));
         ctx.save();
         ctx.globalAlpha = (1 - p) * 0.5;
         ctx.strokeStyle = rp.color;
@@ -864,6 +1213,24 @@
         ctx.beginPath();
         ctx.arc(rp.x, rp.y, rp.radius * (0.45 + 0.75 * p), 0, Math.PI * 2);
         ctx.stroke();
+        ctx.restore();
+      }
+
+      // Render floating feedback labels
+      for (let i = 0; i < this.feedbacks.length; i += 1) {
+        const fb = this.feedbacks[i];
+        const p = Math.max(0, Math.min(1, (elapsed - fb.createdAt) / 480));
+        ctx.save();
+        ctx.globalAlpha = 1 - p;
+        ctx.font = `900 ${Math.round(metrics.shapeRadius * 0.56)}px "Pretendard", "Noto Sans KR", sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+        const fy = fb.y - p * 22;
+        ctx.strokeText(fb.text, fb.x, fy);
+        ctx.fillStyle = fb.color;
+        ctx.fillText(fb.text, fb.x, fy);
         ctx.restore();
       }
 
@@ -889,6 +1256,7 @@
     SHAPE_TYPES,
     MAX_LIVES,
     NOTES_PER_BOSS,
+    HOLD_NOTE_PROBABILITY,
     getEndlessTimings,
   };
 })();

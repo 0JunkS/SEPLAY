@@ -252,6 +252,7 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = await readJsonBody(req);
       const playerId = String(body.playerId || "").trim().slice(0, 80);
+      const displayName = String(body.displayName || "").trim().slice(0, 40);
       const score = Number(body.score);
       const maxCombo = Math.max(0, Math.floor(Number(body.maxCombo) || 0));
 
@@ -272,6 +273,7 @@ const server = http.createServer(async (req, res) => {
 
       store.players[playerId] = {
         playerId,
+        displayName: displayName || (existing && existing.displayName) || "",
         bestScore,
         maxCombo: bestCombo,
         updatedAt: new Date().toISOString(),
@@ -292,7 +294,7 @@ const server = http.createServer(async (req, res) => {
 if (require.main === module) {
   ensureStoreFile();
   server.listen(PORT, "0.0.0.0", () => {
-    console.log(`SE PLAY server running on http://0.0.0.0:${PORT}`);
+    console.log(`SE PLAY server running on http://localhost:${PORT} (0.0.0.0:${PORT})`);
   });
 }
 

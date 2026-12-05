@@ -95,8 +95,21 @@
     }
   }
 
-  const playerId = getOrCreatePlayerId();
+  const guestPlayerId = getOrCreatePlayerId();
+  let authUser = null;
+  let playerId = guestPlayerId;
   let bestScore = loadBestScore();
+
+  function setAuthUser(user) {
+    authUser = user && user.uid ? user : null;
+    playerId = authUser ? `google_${authUser.uid}` : guestPlayerId;
+
+    if (authUser && bestScore > 0) {
+      submitScoreToRender(bestScore, 0);
+    } else if (currentScreen === "play") {
+      refreshPlayRank();
+    }
+  }
 
   function formatLives(lives, maxLives) {
     const safeLives = Math.max(0, Math.min(maxLives, lives));
@@ -233,6 +246,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           playerId,
+          displayName: authUser && authUser.displayName ? authUser.displayName : "",
           score: Math.floor(score),
           maxCombo: Math.floor(maxCombo || 0),
         }),
@@ -451,6 +465,20 @@
     btn.addEventListener("click", toggleSound);
   });
 
+  const googleSignInFallbackBtn = document.getElementById("google-signin-btn");
+  if (googleSignInFallbackBtn) {
+    googleSignInFallbackBtn.addEventListener("click", () => {
+      if (googleSignInFallbackBtn.dataset.authReady === "1") return;
+      const statusEl = document.getElementById("login-status-msg");
+      if (!statusEl) return;
+      statusEl.textContent =
+        window.location.protocol === "file:"
+          ? "파일(file://)로 직접 열면 Google 로그인이 차단됩니다. npm start 후 http://localhost:3000 또는 Render 주소로 접속해 주세요."
+          : "Firebase 로그인 모듈을 불러오는 중이거나 차단되었습니다. 새로고침 후 다시 시도해 주세요.";
+      statusEl.hidden = false;
+    });
+  }
+
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && currentScreen !== "main") {
       goBack();
@@ -496,6 +524,10 @@
       submitScore: submitScoreToRender,
       getPlayerId: () => playerId,
       getApiBase: () => RENDER_API_BASE,
+    },
+    auth: {
+      setUser: setAuthUser,
+      getUser: () => (authUser ? { ...authUser } : null),
     },
     game: {
       start: startEndlessGame,
