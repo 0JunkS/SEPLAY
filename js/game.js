@@ -2,7 +2,10 @@
   const SHAPE_TYPES = ["circle", "triangle", "diamond", "pentagon"];
   const MAX_LIVES = 5;
   const NOTES_PER_BOSS = 14;
-  const HOLD_NOTE_PROBABILITY = 0.25; // 1/4 chance for a vertical long hold shape
+  const HOLD_NOTE_PROBABILITY = 0.36;
+  const MAX_NON_HOLD_STREAK = 3;
+  const SPEED_RAMP_DURATION_MS = 120000;
+  const MAX_SPEED_MULTIPLIER = 1.95;
 
   const SHAPE_PALETTE = {
     circle: { fill: "#c5e0b4", outline: "#89bc6f" },
@@ -234,14 +237,21 @@
 
   // ==================== ENDLESS DIFFICULTY CURVE ====================
   function getEndlessTimings(elapsedMs) {
-    // Ramp smoothly over ~90 seconds and stabilize at a snappy challenge pace
-    const intensity = Math.min(1, Math.max(0, elapsedMs / 90000));
+    // Accelerate smoothly as the run gets longer, capped at MAX_SPEED_MULTIPLIER
+    const intensity = Math.min(1, Math.max(0, elapsedMs / SPEED_RAMP_DURATION_MS));
+    const speedMultiplier = Math.min(
+      MAX_SPEED_MULTIPLIER,
+      1 + (MAX_SPEED_MULTIPLIER - 1) * intensity
+    );
+
     return {
-      fallToPauseMs: Math.round(360 - 115 * intensity),
-      pauseMs: Math.round(205 - 70 * intensity),
-      dashMs: Math.round(420 - 125 * intensity),
-      hitWindowMs: Math.round(155 - 25 * intensity),
-      spawnIntervalMs: Math.round(740 - 310 * intensity),
+      intensity,
+      speedMultiplier,
+      fallToPauseMs: Math.max(185, Math.round(380 / speedMultiplier)),
+      pauseMs: Math.max(100, Math.round(210 / speedMultiplier)),
+      dashMs: Math.max(210, Math.round(430 / speedMultiplier)),
+      hitWindowMs: Math.max(115, Math.round(160 - 40 * intensity)),
+      spawnIntervalMs: Math.max(360, Math.round(760 / speedMultiplier)),
     };
   }
 
@@ -268,6 +278,7 @@
 
       this.nextSpawnAt = 0;
       this.notesSinceBoss = 0;
+      this.nonHoldStreak = 0;
       this.lastLane = -1;
 
       this.score = 0;
@@ -352,6 +363,7 @@
 
       this.nextSpawnAt = 600;
       this.notesSinceBoss = 0;
+      this.nonHoldStreak = 0;
       this.lastLane = -1;
 
       this.score = 0;
@@ -458,14 +470,19 @@
       const pauseStart = elapsed + timings.fallToPauseMs;
       const dashStart = pauseStart + timings.pauseMs;
       const alignAt = dashStart + timings.dashMs;
-      const isHold = Math.random() < HOLD_NOTE_PROBABILITY;
-      const intensity = Math.min(1, Math.max(0, elapsed / 90000));
+      const isHold =
+        this.nonHoldStreak >= MAX_NON_HOLD_STREAK ||
+        Math.random() < HOLD_NOTE_PROBABILITY;
+      this.nonHoldStreak = isHold ? 0 : this.nonHoldStreak + 1;
       const holdDurationMs = isHold
-        ? Math.round((680 + Math.random() * 320) * (1 - 0.18 * intensity))
+        ? Math.max(
+            380,
+            Math.round((640 + Math.random() * 260) / (1 + 0.45 * timings.intensity))
+          )
         : 0;
       const releaseAt = alignAt + holdDurationMs;
-      const releaseEarlyWindowMs = isHold ? Math.max(185, timings.hitWindowMs + 40) : 0;
-      const releaseLateWindowMs = isHold ? Math.max(240, timings.hitWindowMs + 95) : 0;
+      const releaseEarlyWindowMs = isHold ? Math.max(175, timings.hitWindowMs + 40) : 0;
+      const releaseLateWindowMs = isHold ? Math.max(225, timings.hitWindowMs + 95) : 0;
 
       this.notes.push({
         shape,
@@ -493,7 +510,8 @@
       });
 
       this.notesSinceBoss += 1;
-      this.nextSpawnAt = elapsed + timings.spawnIntervalMs + holdDurationMs;
+      this.nextSpawnAt =
+        elapsed + timings.spawnIntervalMs + Math.round(holdDurationMs * 0.85);
     }
 
     addFeedback(x, y, text, color, elapsed) {
@@ -1257,6 +1275,8 @@
     MAX_LIVES,
     NOTES_PER_BOSS,
     HOLD_NOTE_PROBABILITY,
+    MAX_NON_HOLD_STREAK,
+    MAX_SPEED_MULTIPLIER,
     getEndlessTimings,
   };
 })();
