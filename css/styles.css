@@ -1167,7 +1167,7 @@ body {
 /* ==================== FULLSCREEN ENDLESS RHYTHM GAME SCREEN ==================== */
 .screen--game {
   background: #dfe4ec;
-  background-image: var(--game-bg-image, url("../assets/game-bg.jpg"));
+  background-image: var(--game-bg-image, url("../assets/game-bg.jpg?v=20261205-9"));
   background-size: cover;
   background-position: center;
   touch-action: none;
