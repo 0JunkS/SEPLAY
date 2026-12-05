@@ -1,123 +1,64 @@
 <!DOCTYPE html>
 <html lang="ko">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="seplay-api-base" content="" />
+  <meta name="seplay-api-base" content="https://se-play.onrender.com" />
   <title>SE PLAY</title>
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
+
 <body>
   <div class="viewport-shell">
     <main class="app-stage" id="app-stage" aria-label="SE PLAY Application">
       <!-- ==================== MAIN SCREEN (Image Hotspot Navigation) ==================== -->
-      <section
-        class="screen screen--active"
-        id="screen-main"
-        data-screen="main"
-        aria-label="메인 화면"
-      >
+      <section class="screen screen--active" id="screen-main" data-screen="main" aria-label="메인 화면">
         <div class="image-scene">
-          <img
-            src="./assets/main-screen.png"
-            alt="SE PLAY 메인 화면"
-            class="image-scene__img"
-            draggable="false"
-          />
+          <img src="./assets/main-screen.png" alt="SE PLAY 메인 화면" class="image-scene__img" draggable="false" />
 
           <!-- Image Hotspot: PLAY button (x: 111..464, y: 424..502 of 576x1024) -->
-          <button
-            type="button"
-            class="hotspot hotspot--play"
-            data-target="play"
-            aria-label="PLAY 화면으로 이동"
-          ></button>
+          <button type="button" class="hotspot hotspot--play" data-target="play" aria-label="PLAY 화면으로 이동"></button>
 
           <!-- Image Hotspot: STORE button (x: 111..464, y: 552..631 of 576x1024) -->
-          <button
-            type="button"
-            class="hotspot hotspot--store"
-            data-target="store"
-            aria-label="STORE 상점 창으로 이동"
-          ></button>
+          <button type="button" class="hotspot hotspot--store" data-target="store"
+            aria-label="STORE 상점 창으로 이동"></button>
 
           <!-- Image Hotspot: Google Login button + overlapping badge (x: 108..467, y: 739..852 + badge y: 687..775) -->
-          <button
-            type="button"
-            class="hotspot hotspot--login"
-            data-target="login"
-            aria-label="구글로 로그인 창으로 이동"
-          >
+          <button type="button" class="hotspot hotspot--login" data-target="login" aria-label="구글로 로그인 창으로 이동">
             <span class="hotspot__badge" aria-hidden="true"></span>
           </button>
         </div>
 
         <div class="topbar-right-controls">
-          <button
-            type="button"
-            class="floating-sound-btn"
-            data-sound-toggle
-            aria-label="배경음악 켜기/끄기"
-            aria-pressed="false"
-          >
+          <button type="button" class="floating-sound-btn" data-sound-toggle aria-label="배경음악 켜기/끄기"
+            aria-pressed="false">
             <span class="sound-toggle-label">BGM ON</span>
           </button>
 
-          <button
-            type="button"
-            class="settings-icon-btn"
-            data-open-settings
-            aria-label="키 설정 창 열기"
-          >
+          <button type="button" class="settings-icon-btn" data-open-settings aria-label="키 설정 창 열기">
             <img src="./assets/icon-settings.png" alt="설정" class="settings-icon-btn__img" draggable="false" />
           </button>
         </div>
       </section>
 
       <!-- ==================== PLAY ENTRY SCREEN (2nd Reference Image) ==================== -->
-      <section
-        class="screen"
-        id="screen-play"
-        data-screen="play"
-        aria-label="게임 시작 대기 화면"
-        hidden
-      >
+      <section class="screen" id="screen-play" data-screen="play" aria-label="게임 시작 대기 화면" hidden>
         <header class="subscreen-topbar">
-          <button
-            type="button"
-            class="back-btn"
-            data-action="back"
-            aria-label="메인 화면으로 돌아가기"
-          >
+          <button type="button" class="back-btn" data-action="back" aria-label="메인 화면으로 돌아가기">
             <svg viewBox="0 0 24 24" class="back-btn__icon" aria-hidden="true">
-              <path
-                d="M19 12H6M11 6l-6 6 6 6"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
+              <path d="M19 12H6M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.8"
+                stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </button>
 
           <div class="topbar-right-controls">
-            <button
-              type="button"
-              class="floating-sound-btn"
-              data-sound-toggle
-              aria-label="배경음악 켜기/끄기"
-              aria-pressed="false"
-            >
+            <button type="button" class="floating-sound-btn" data-sound-toggle aria-label="배경음악 켜기/끄기"
+              aria-pressed="false">
               <span class="sound-toggle-label">BGM ON</span>
             </button>
 
-            <button
-              type="button"
-              class="settings-icon-btn"
-              data-open-settings
-              aria-label="키 설정 창 열기"
-            >
+            <button type="button" class="settings-icon-btn" data-open-settings aria-label="키 설정 창 열기">
               <img src="./assets/icon-settings.png" alt="설정" class="settings-icon-btn__img" draggable="false" />
             </button>
           </div>
@@ -130,201 +71,95 @@
             <span class="play-rank-banner__sub" id="play-percentile-sub">Render 순위 확인 중</span>
           </div>
 
-          <button
-            type="button"
-            class="play-start-box"
-            id="play-start-btn"
-            aria-label="여기를 눌러 게임을 시작하십시오"
-          >
+          <button type="button" class="play-start-box" id="play-start-btn" aria-label="여기를 눌러 게임을 시작하십시오">
             <span class="play-start-box__label">여기를 눌러 게임을<br />시작하십시오.</span>
           </button>
         </div>
       </section>
 
       <!-- ==================== MODE SELECT SCREEN (싱글플레이 / 멀티플레이) ==================== -->
-      <section
-        class="screen"
-        id="screen-mode"
-        data-screen="mode"
-        aria-label="게임 모드 선택 화면"
-        hidden
-      >
+      <section class="screen" id="screen-mode" data-screen="mode" aria-label="게임 모드 선택 화면" hidden>
         <header class="subscreen-topbar">
-          <button
-            type="button"
-            class="back-btn"
-            data-action="back"
-            aria-label="대기 화면으로 돌아가기"
-          >
+          <button type="button" class="back-btn" data-action="back" aria-label="대기 화면으로 돌아가기">
             <svg viewBox="0 0 24 24" class="back-btn__icon" aria-hidden="true">
-              <path
-                d="M19 12H6M11 6l-6 6 6 6"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
+              <path d="M19 12H6M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.8"
+                stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </button>
 
           <div class="topbar-right-controls">
-            <button
-              type="button"
-              class="floating-sound-btn"
-              data-sound-toggle
-              aria-label="배경음악 켜기/끄기"
-              aria-pressed="false"
-            >
+            <button type="button" class="floating-sound-btn" data-sound-toggle aria-label="배경음악 켜기/끄기"
+              aria-pressed="false">
               <span class="sound-toggle-label">BGM ON</span>
             </button>
 
-            <button
-              type="button"
-              class="settings-icon-btn"
-              data-open-settings
-              aria-label="키 설정 창 열기"
-            >
+            <button type="button" class="settings-icon-btn" data-open-settings aria-label="키 설정 창 열기">
               <img src="./assets/icon-settings.png" alt="설정" class="settings-icon-btn__img" draggable="false" />
             </button>
           </div>
         </header>
 
         <div class="mode-layout">
-          <button
-            type="button"
-            class="mode-card mode-card--single"
-            id="mode-single-btn"
-            aria-label="싱글플레이 시작"
-          >
+          <button type="button" class="mode-card mode-card--single" id="mode-single-btn" aria-label="싱글플레이 시작">
             <span class="mode-card__label">싱글플레이</span>
           </button>
 
-          <button
-            type="button"
-            class="mode-card mode-card--multi"
-            id="mode-multi-btn"
-            aria-label="멀티플레이 1대1 매칭 시작"
-          >
+          <button type="button" class="mode-card mode-card--multi" id="mode-multi-btn" aria-label="멀티플레이 1대1 매칭 시작">
             <span class="mode-card__label">멀티플레이</span>
           </button>
         </div>
       </section>
 
       <!-- ==================== MULTIPLAYER SUB-MODE SCREEN (랭킹전 / 일반전) ==================== -->
-      <section
-        class="screen"
-        id="screen-multi-mode"
-        data-screen="multi-mode"
-        aria-label="멀티플레이 모드 선택 화면"
-        hidden
-      >
+      <section class="screen" id="screen-multi-mode" data-screen="multi-mode" aria-label="멀티플레이 모드 선택 화면" hidden>
         <header class="subscreen-topbar">
-          <button
-            type="button"
-            class="back-btn"
-            data-action="back"
-            aria-label="이전 화면으로 돌아가기"
-          >
+          <button type="button" class="back-btn" data-action="back" aria-label="이전 화면으로 돌아가기">
             <svg viewBox="0 0 24 24" class="back-btn__icon" aria-hidden="true">
-              <path
-                d="M19 12H6M11 6l-6 6 6 6"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
+              <path d="M19 12H6M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.8"
+                stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </button>
 
           <div class="topbar-right-controls">
-            <button
-              type="button"
-              class="floating-sound-btn"
-              data-sound-toggle
-              aria-label="배경음악 켜기/끄기"
-              aria-pressed="false"
-            >
+            <button type="button" class="floating-sound-btn" data-sound-toggle aria-label="배경음악 켜기/끄기"
+              aria-pressed="false">
               <span class="sound-toggle-label">BGM ON</span>
             </button>
 
-            <button
-              type="button"
-              class="settings-icon-btn"
-              data-open-settings
-              aria-label="키 설정 창 열기"
-            >
+            <button type="button" class="settings-icon-btn" data-open-settings aria-label="키 설정 창 열기">
               <img src="./assets/icon-settings.png" alt="설정" class="settings-icon-btn__img" draggable="false" />
             </button>
           </div>
         </header>
 
         <div class="mode-layout">
-          <button
-            type="button"
-            class="mode-card mode-card--single"
-            id="multi-ranked-btn"
-            aria-label="랭킹전 시작"
-          >
+          <button type="button" class="mode-card mode-card--single" id="multi-ranked-btn" aria-label="랭킹전 시작">
             <span class="mode-card__label">랭킹전</span>
           </button>
 
-          <button
-            type="button"
-            class="mode-card mode-card--multi"
-            id="multi-casual-btn"
-            aria-label="일반전 시작"
-          >
+          <button type="button" class="mode-card mode-card--multi" id="multi-casual-btn" aria-label="일반전 시작">
             <span class="mode-card__label">일반전</span>
           </button>
         </div>
       </section>
 
       <!-- ==================== 1v1 MULTIPLAYER LOBBY SCREEN ==================== -->
-      <section
-        class="screen"
-        id="screen-multi"
-        data-screen="multi"
-        aria-label="1대1 멀티플레이 매칭 화면"
-        hidden
-      >
+      <section class="screen" id="screen-multi" data-screen="multi" aria-label="1대1 멀티플레이 매칭 화면" hidden>
         <header class="subscreen-topbar">
-          <button
-            type="button"
-            class="back-btn"
-            id="multi-cancel-btn"
-            aria-label="매칭 취소하고 돌아가기"
-          >
+          <button type="button" class="back-btn" id="multi-cancel-btn" aria-label="매칭 취소하고 돌아가기">
             <svg viewBox="0 0 24 24" class="back-btn__icon" aria-hidden="true">
-              <path
-                d="M19 12H6M11 6l-6 6 6 6"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
+              <path d="M19 12H6M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.8"
+                stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </button>
 
           <div class="topbar-right-controls">
-            <button
-              type="button"
-              class="floating-sound-btn"
-              data-sound-toggle
-              aria-label="배경음악 켜기/끄기"
-              aria-pressed="false"
-            >
+            <button type="button" class="floating-sound-btn" data-sound-toggle aria-label="배경음악 켜기/끄기"
+              aria-pressed="false">
               <span class="sound-toggle-label">BGM ON</span>
             </button>
 
-            <button
-              type="button"
-              class="settings-icon-btn"
-              data-open-settings
-              aria-label="키 설정 창 열기"
-            >
+            <button type="button" class="settings-icon-btn" data-open-settings aria-label="키 설정 창 열기">
               <img src="./assets/icon-settings.png" alt="설정" class="settings-icon-btn__img" draggable="false" />
             </button>
           </div>
@@ -352,7 +187,8 @@
               <span class="multi-match-sep">VS</span>
               <span class="multi-match-player" id="multi-vs-opp">상대</span>
             </div>
-            <button type="button" class="login-action-btn login-action-btn--secondary multi-abort-btn" id="multi-abort-btn">
+            <button type="button" class="login-action-btn login-action-btn--secondary multi-abort-btn"
+              id="multi-abort-btn">
               매칭 취소
             </button>
           </div>
@@ -360,29 +196,12 @@
       </section>
 
       <!-- ==================== KEY SETTINGS SCREEN ==================== -->
-      <section
-        class="screen"
-        id="screen-settings"
-        data-screen="settings"
-        aria-label="커스텀 키 설정 화면"
-        hidden
-      >
+      <section class="screen" id="screen-settings" data-screen="settings" aria-label="커스텀 키 설정 화면" hidden>
         <header class="subscreen-topbar">
-          <button
-            type="button"
-            class="back-btn"
-            data-action="back"
-            aria-label="이전 화면으로 돌아가기"
-          >
+          <button type="button" class="back-btn" data-action="back" aria-label="이전 화면으로 돌아가기">
             <svg viewBox="0 0 24 24" class="back-btn__icon" aria-hidden="true">
-              <path
-                d="M19 12H6M11 6l-6 6 6 6"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
+              <path d="M19 12H6M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.8"
+                stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </button>
         </header>
@@ -430,29 +249,12 @@
       </section>
 
       <!-- ==================== STORE SCREEN ==================== -->
-      <section
-        class="screen"
-        id="screen-store"
-        data-screen="store"
-        aria-label="상점 화면"
-        hidden
-      >
+      <section class="screen" id="screen-store" data-screen="store" aria-label="상점 화면" hidden>
         <header class="subscreen-topbar">
-          <button
-            type="button"
-            class="back-btn"
-            data-action="back"
-            aria-label="메인 화면으로 돌아가기"
-          >
+          <button type="button" class="back-btn" data-action="back" aria-label="메인 화면으로 돌아가기">
             <svg viewBox="0 0 24 24" class="back-btn__icon" aria-hidden="true">
-              <path
-                d="M19 12H6M11 6l-6 6 6 6"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
+              <path d="M19 12H6M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.8"
+                stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </button>
         </header>
@@ -463,42 +265,21 @@
           </div>
 
           <!-- Empty Item Container Area (items intentionally excluded) -->
-          <div
-            class="store-items-area"
-            id="store-items-area"
-            aria-label="상점 아이템 배치 구역"
-          >
+          <div class="store-items-area" id="store-items-area" aria-label="상점 아이템 배치 구역">
             <div class="store-items-grid" id="store-items-grid"></div>
           </div>
         </div>
       </section>
 
       <!-- ==================== FULLSCREEN ENDLESS RHYTHM GAME SCREEN ==================== -->
-      <section
-        class="screen screen--game"
-        id="screen-game"
-        data-screen="game"
-        aria-label="무한 리듬 게임 화면"
-        hidden
-      >
+      <section class="screen screen--game" id="screen-game" data-screen="game" aria-label="무한 리듬 게임 화면" hidden>
         <canvas class="game-canvas" id="game-canvas"></canvas>
 
         <div class="game-hud">
-          <button
-            type="button"
-            class="game-exit-btn"
-            id="game-exit-btn"
-            aria-label="메인 화면으로 돌아가기"
-          >
+          <button type="button" class="game-exit-btn" id="game-exit-btn" aria-label="메인 화면으로 돌아가기">
             <svg viewBox="0 0 24 24" class="back-btn__icon" aria-hidden="true">
-              <path
-                d="M19 12H6M11 6l-6 6 6 6"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.6"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
+              <path d="M19 12H6M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.6"
+                stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </button>
 
@@ -523,14 +304,8 @@
             <span class="game-stats__lives" id="game-hud-lives" aria-label="남은 라이프">♥♥♥♥♥</span>
           </div>
 
-          <button
-            type="button"
-            class="game-sound-btn"
-            id="game-sound-btn"
-            data-sound-toggle
-            aria-label="사운드 켜기/끄기"
-            aria-pressed="false"
-          >
+          <button type="button" class="game-sound-btn" id="game-sound-btn" data-sound-toggle aria-label="사운드 켜기/끄기"
+            aria-pressed="false">
             <span id="game-sound-label" class="sound-toggle-label">SOUND ON</span>
           </button>
         </div>
@@ -605,29 +380,12 @@
       <audio id="bgm-audio" src="./assets/bgm.mp3" preload="auto" loop></audio>
 
       <!-- ==================== GOOGLE LOGIN SCREEN (Reserved Container) ==================== -->
-      <section
-        class="screen"
-        id="screen-login"
-        data-screen="login"
-        aria-label="구글 로그인 화면"
-        hidden
-      >
+      <section class="screen" id="screen-login" data-screen="login" aria-label="구글 로그인 화면" hidden>
         <header class="subscreen-topbar">
-          <button
-            type="button"
-            class="back-btn"
-            data-action="back"
-            aria-label="메인 화면으로 돌아가기"
-          >
+          <button type="button" class="back-btn" data-action="back" aria-label="메인 화면으로 돌아가기">
             <svg viewBox="0 0 24 24" class="back-btn__icon" aria-hidden="true">
-              <path
-                d="M19 12H6M11 6l-6 6 6 6"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
+              <path d="M19 12H6M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.8"
+                stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </button>
         </header>
@@ -640,10 +398,14 @@
           <div class="login-card" id="login-signed-out">
             <div class="login-google-emblem" aria-hidden="true">
               <svg viewBox="0 0 48 48" class="google-g-svg">
-                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-                <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                <path fill="#EA4335"
+                  d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                <path fill="#4285F4"
+                  d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                <path fill="#FBBC05"
+                  d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+                <path fill="#34A853"
+                  d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
               </svg>
             </div>
             <p class="login-card__heading">구글 계정 연동</p>
@@ -652,23 +414,22 @@
             </p>
             <button type="button" class="google-signin-btn" id="google-signin-btn">
               <svg viewBox="0 0 48 48" class="google-signin-btn__icon" aria-hidden="true">
-                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
-                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
-                <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
-                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                <path fill="#EA4335"
+                  d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                <path fill="#4285F4"
+                  d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                <path fill="#FBBC05"
+                  d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+                <path fill="#34A853"
+                  d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
               </svg>
               <span>Google로 로그인</span>
             </button>
           </div>
 
           <div class="login-card" id="login-signed-in" hidden>
-            <img
-              id="login-user-avatar"
-              class="login-profile__avatar"
-              alt="프로필 이미지"
-              referrerpolicy="no-referrer"
-              hidden
-            />
+            <img id="login-user-avatar" class="login-profile__avatar" alt="프로필 이미지" referrerpolicy="no-referrer"
+              hidden />
             <span class="login-profile__badge">로그인 완료</span>
             <p class="login-profile__name" id="login-user-name">사용자</p>
             <p class="login-profile__email" id="login-user-email"></p>
@@ -692,4 +453,5 @@
   <script src="./js/app.js"></script>
   <script type="module" src="./js/auth.js"></script>
 </body>
+
 </html>

@@ -16,7 +16,7 @@
   const PLAYER_ID_KEY = "seplay_player_id_v1";
   const KEYBINDS_KEY = "seplay_keybinds_v1";
   const LOCAL_RANKED_KEY = "seplay_ranked_local_v1";
-  const DEFAULT_RENDER_URL = "https://seplay.onrender.com";
+  const DEFAULT_RENDER_URL = "https://se-play.onrender.com";
   const MULTI_MAX_LIVES = 3;
   const MULTI_MAX_DURATION_MS = 5 * 60 * 1000;
   const LOCAL_TIERS = [
@@ -48,6 +48,11 @@
     if (typeof window.SEPLAY_API_BASE === "string" && window.SEPLAY_API_BASE.trim()) {
       return window.SEPLAY_API_BASE.trim().replace(/\/+$/, "");
     }
+    const host = (window.location.hostname || "").toLowerCase();
+    const isLocalHost = host === "localhost" || host === "127.0.0.1" || host === "::1";
+    if (isLocalHost && (window.location.protocol === "http:" || window.location.protocol === "https:")) {
+      return window.location.origin;
+    }
     const metaEl =
       typeof document.querySelector === "function"
         ? document.querySelector('meta[name="seplay-api-base"]')
@@ -58,13 +63,8 @@
     if (metaVal) {
       return metaVal.replace(/\/+$/, "");
     }
-    const host = (window.location.hostname || "").toLowerCase();
-    const isSelfHostedBackend =
-      host === "localhost" ||
-      host === "127.0.0.1" ||
-      host === "::1" ||
-      host.endsWith(".onrender.com");
-    return isSelfHostedBackend && (window.location.protocol === "http:" || window.location.protocol === "https:")
+    return host.endsWith(".onrender.com") &&
+      (window.location.protocol === "http:" || window.location.protocol === "https:")
       ? window.location.origin
       : DEFAULT_RENDER_URL;
   }
@@ -1079,7 +1079,7 @@
           data = await res.json();
           break;
         }
-        if (ct.includes("text/html")) {
+        if (ct.includes("text/html") || res.status === 404) {
           isStaticSite = true;
           break;
         }
