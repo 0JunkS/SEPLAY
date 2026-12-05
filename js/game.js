@@ -4,8 +4,17 @@
   const NOTES_PER_BOSS = 14;
   const HOLD_NOTE_PROBABILITY = 0.36;
   const MAX_NON_HOLD_STREAK = 3;
+  const DUAL_NOTE_PROBABILITY = 0.24; // Chance to spawn 1 left-side (0|1) + 1 right-side (2|3) note together
   const SPEED_RAMP_DURATION_MS = 120000;
   const MAX_SPEED_MULTIPLIER = 1.95;
+
+  // Judgment image slots: fill `src` here or call `SEPlay.game.setJudgmentImages({ PERFECT, GOOD, MISS, REMOVE })`
+  const DEFAULT_JUDGMENT_ASSETS = {
+    PERFECT: { src: "./assets/judgment-perfect.png", fallbackText: "PERFECT", color: "#d49b1a", scale: 1.0 },
+    GOOD: { src: "./assets/judgment-good.png", fallbackText: "GOOD", color: "#2e9d48", scale: 0.96 },
+    MISS: { src: "./assets/judgment-miss.png", fallbackText: "MISS", color: "#eb2f20", scale: 0.96 },
+    REMOVE: { src: "./assets/judgment-remove.png", fallbackText: "REMOVE!", color: "#2f5793", scale: 1.0 },
+  };
 
   const SHAPE_PALETTE = {
     circle: { fill: "#c5e0b4", outline: "#89bc6f" },
@@ -250,14 +259,14 @@
       fallToPauseMs: Math.max(185, Math.round(380 / speedMultiplier)),
       pauseMs: Math.max(100, Math.round(210 / speedMultiplier)),
       dashMs: Math.max(210, Math.round(430 / speedMultiplier)),
-      hitWindowMs: Math.max(115, Math.round(160 - 40 * intensity)),
+      hitWindowMs: Math.max(150, Math.round(205 - 50 * intensity)),
       spawnIntervalMs: Math.max(360, Math.round(760 / speedMultiplier)),
     };
   }
 
   // ==================== ENDLESS RHYTHM GAME ENGINE ====================
   class EndlessRhythmGame {
-    constructor({ canvas, bgmAudio = null, onHudUpdate, onBestScore, onGameOver }) {
+    constructor({ canvas, bgmAudio = null, judgmentImages = null, onHudUpdate, onBestScore, onGameOver }) {
       this.canvas = canvas;
       this.ctx = canvas.getContext("2d");
       this.onHudUpdate = onHudUpdate;
@@ -266,6 +275,8 @@
       this.sound = new SoundEngine(bgmAudio);
 
       this.bgImage = null;
+      this.judgmentAssets = {};
+      this.initJudgmentAssets(judgmentImages);
       this.rafId = 0;
       this.running = false;
       this.startPerf = 0;
@@ -311,6 +322,61 @@
         this.bgImage = img;
       };
       img.src = url;
+    }
+
+    initJudgmentAssets(customMap = null) {
+      this.judgmentAssets = {};
+      Object.entries(DEFAULT_JUDGMENT_ASSETS).forEach(([key, config]) => {
+        this.setJudgmentAsset(key, config);
+      });
+      if (customMap && typeof customMap === "object") {
+        this.setJudgmentImages(customMap);
+      }
+    }
+
+    setJudgmentAsset(key, configOrUrl) {
+      const normalizedKey = String(key || "").trim().toUpperCase();
+      if (!normalizedKey) return;
+      const base = this.judgmentAssets[normalizedKey] || {
+        src: "",
+        fallbackText: normalizedKey,
+        color: "#1f4f8e",
+        scale: 1,
+      };
+      const next =
+        typeof configOrUrl === "string"
+          ? { ...base, src: configOrUrl.trim() }
+          : { ...base, ...(configOrUrl || {}) };
+
+      const entry = {
+        src: next.src || "",
+        fallbackText: next.fallbackText || normalizedKey,
+        color: next.color || "#1f4f8e",
+        scale: Number.isFinite(next.scale) && next.scale > 0 ? next.scale : 1,
+        image: null,
+        loaded: false,
+      };
+
+      if (entry.src) {
+        const img = new Image();
+        img.onload = () => {
+          entry.loaded = true;
+        };
+        img.onerror = () => {
+          entry.loaded = false;
+        };
+        img.src = entry.src;
+        entry.image = img;
+      }
+
+      this.judgmentAssets[normalizedKey] = entry;
+    }
+
+    setJudgmentImages(imageMap) {
+      if (!imageMap || typeof imageMap !== "object") return;
+      Object.entries(imageMap).forEach(([key, val]) => {
+        this.setJudgmentAsset(key, val);
+      });
     }
 
     resize() {
@@ -460,12 +526,24 @@
         return;
       }
 
-      const shape = SHAPE_TYPES[Math.floor(Math.random() * SHAPE_TYPES.length)];
-      let lane = Math.floor(Math.random() * 4);
-      if (lane === this.lastLane && Math.random() < 0.65) {
-        lane = (lane + 1 + Math.floor(Math.random() * 3)) % 4;
+      const isDual = Math.random() < DUAL_NOTE_PROBABILITY;
+      let lanes;
+      if (isDual) {
+        const leftLane = Math.floor(Math.random() * 2); // 0 or 1
+        const rightLane = 2 + Math.floor(Math.random() * 2); // 2 or 3
+        lanes = [
+          { lane: leftLane, spawnOffsetXFactor: -0.88 },
+          { lane: rightLane, spawnOffsetXFactor: 0.88 },
+        ];
+        this.lastLane = rightLane;
+      } else {
+        let lane = Math.floor(Math.random() * 4);
+        if (lane === this.lastLane && Math.random() < 0.65) {
+          lane = (lane + 1 + Math.floor(Math.random() * 3)) % 4;
+        }
+        this.lastLane = lane;
+        lanes = [{ lane, spawnOffsetXFactor: 0 }];
       }
-      this.lastLane = lane;
 
       const pauseStart = elapsed + timings.fallToPauseMs;
       const dashStart = pauseStart + timings.pauseMs;
@@ -481,41 +559,86 @@
           )
         : 0;
       const releaseAt = alignAt + holdDurationMs;
-      const releaseEarlyWindowMs = isHold ? Math.max(175, timings.hitWindowMs + 40) : 0;
-      const releaseLateWindowMs = isHold ? Math.max(225, timings.hitWindowMs + 95) : 0;
+      const releaseEarlyWindowMs = isHold ? Math.max(210, timings.hitWindowMs + 45) : 0;
+      const releaseLateWindowMs = isHold ? Math.max(250, timings.hitWindowMs + 85) : 0;
 
-      this.notes.push({
-        shape,
-        lane,
-        isHold,
-        holdDurationMs,
-        releaseAt,
-        releaseEarlyWindowMs,
-        releaseLateWindowMs,
-        spawnAt: elapsed,
-        fallToPauseMs: timings.fallToPauseMs,
-        pauseMs: timings.pauseMs,
-        dashMs: timings.dashMs,
-        hitWindowMs: timings.hitWindowMs,
-        pauseStart,
-        dashStart,
-        alignAt,
-        state: "active", // active | holding | fading_hit | missed
-        holdStartAt: 0,
-        holdInput: null,
-        holdMissedAt: 0,
-        lastHoldPulseAt: 0,
-        fadeStart: 0,
-        outlineFadeStart: 0,
-      });
+      for (let idx = 0; idx < lanes.length; idx += 1) {
+        const { lane, spawnOffsetXFactor } = lanes[idx];
+        const shape = SHAPE_TYPES[Math.floor(Math.random() * SHAPE_TYPES.length)];
+        this.notes.push({
+          shape,
+          lane,
+          spawnOffsetXFactor,
+          isHold,
+          holdDurationMs,
+          releaseAt,
+          releaseEarlyWindowMs,
+          releaseLateWindowMs,
+          spawnAt: elapsed,
+          fallToPauseMs: timings.fallToPauseMs,
+          pauseMs: timings.pauseMs,
+          dashMs: timings.dashMs,
+          hitWindowMs: timings.hitWindowMs,
+          pauseStart,
+          dashStart,
+          alignAt,
+          state: "active", // active | holding | fading_hit | missed
+          holdStartAt: 0,
+          holdInput: null,
+          holdMissedAt: 0,
+          lastHoldPulseAt: 0,
+          fadeStart: 0,
+          outlineFadeStart: 0,
+        });
+      }
 
       this.notesSinceBoss += 1;
       this.nextSpawnAt =
-        elapsed + timings.spawnIntervalMs + Math.round(holdDurationMs * 0.85);
+        elapsed +
+        timings.spawnIntervalMs +
+        Math.round(holdDurationMs * 0.85) +
+        (isDual ? Math.round(timings.spawnIntervalMs * 0.2) : 0);
     }
 
-    addFeedback(x, y, text, color, elapsed) {
-      this.feedbacks.push({ x, y, text, color, createdAt: elapsed });
+    triggerJudgment(type, x, y, elapsed = null, options = {}) {
+      const now = elapsed !== null ? elapsed : performance.now() - this.startPerf;
+      const key = String(type || "").trim().toUpperCase();
+      const asset = this.judgmentAssets[key];
+      this.feedbacks.push({
+        type: key,
+        x,
+        y,
+        text: options.text || (asset ? asset.fallbackText : key),
+        color: options.color || (asset ? asset.color : "#1f4f8e"),
+        createdAt: now,
+      });
+    }
+
+    removeActiveNotes(predicate = null) {
+      if (!this.running && this.notes.length === 0) return 0;
+      const elapsed = performance.now() - this.startPerf;
+      const metrics = this.getLayoutMetrics();
+      let removed = 0;
+
+      for (let i = this.notes.length - 1; i >= 0; i -= 1) {
+        const note = this.notes[i];
+        if (note.state !== "active" && note.state !== "holding") continue;
+        if (typeof predicate === "function" && !predicate(note)) continue;
+
+        const { tHead } = this.getNoteTimeBounds(note, elapsed);
+        const pos = this.getNotePosition(note, tHead, metrics);
+        this.triggerJudgment("REMOVE", pos.x, pos.y, elapsed);
+        this.ripples.push({
+          x: pos.x,
+          y: pos.y,
+          color: (this.judgmentAssets.REMOVE && this.judgmentAssets.REMOVE.color) || "#6d4fc2",
+          radius: metrics.shapeRadius * 1.5,
+          createdAt: elapsed,
+        });
+        this.notes.splice(i, 1);
+        removed += 1;
+      }
+      return removed;
     }
 
     applyMiss() {
@@ -563,14 +686,13 @@
       for (let i = this.notes.length - 1; i >= 0; i -= 1) {
         const note = this.notes[i];
         if (note.state === "active") {
-          if (elapsed > note.alignAt + note.hitWindowMs) {
+          if (elapsed > note.alignAt + note.hitWindowMs * 0.7) {
             note.state = "missed";
             note.outlineFadeStart = elapsed;
-            this.addFeedback(
-              metrics.laneX[note.lane],
-              metrics.targetY - metrics.shapeRadius * 1.3,
+            this.triggerJudgment(
               "MISS",
-              "#dc3d3d",
+              metrics.laneX[note.lane],
+              metrics.targetY - metrics.shapeRadius * 1.38,
               elapsed
             );
             this.applyMiss();
@@ -589,16 +711,15 @@
               createdAt: elapsed,
             });
           }
-          if (elapsed > note.releaseAt + note.releaseLateWindowMs) {
+          if (elapsed > note.releaseAt + note.releaseLateWindowMs * 0.7) {
             note.state = "missed";
             note.holdMissedAt = elapsed;
             note.outlineFadeStart = elapsed;
             note.holdInput = null;
-            this.addFeedback(
+            this.triggerJudgment(
+              "MISS",
               metrics.laneX[note.lane],
-              metrics.targetY - metrics.shapeRadius * 1.4,
-              "LATE",
-              "#dc3d3d",
+              metrics.targetY - metrics.shapeRadius * 1.38,
               elapsed
             );
             this.applyMiss();
@@ -626,6 +747,7 @@
         if (boss.state === "active" && elapsed >= boss.expiresAt) {
           boss.state = "fading_timeout";
           boss.fadeStart = elapsed;
+          this.triggerJudgment("MISS", metrics.centerX, metrics.h * 0.44, elapsed);
           this.applyMiss();
           if (!this.running) return;
         } else if (
@@ -645,7 +767,7 @@
 
       // Update floating feedback labels
       for (let i = this.feedbacks.length - 1; i >= 0; i -= 1) {
-        if (elapsed - this.feedbacks[i].createdAt >= 480) {
+        if (elapsed - this.feedbacks[i].createdAt >= 520) {
           this.feedbacks.splice(i, 1);
         }
       }
@@ -654,6 +776,7 @@
     getNotePosition(note, elapsed, metrics) {
       const startY = -metrics.shapeRadius * 1.4;
       const pauseY = metrics.pauseY;
+      const startX = metrics.centerX + (note.spawnOffsetXFactor || 0) * metrics.shapeRadius;
       const targetX = metrics.laneX[note.lane];
       const targetY = metrics.targetY;
 
@@ -661,18 +784,18 @@
         const p = (elapsed - note.spawnAt) / note.fallToPauseMs;
         const eased = p < 0 ? p * 0.45 : p * (0.45 + 0.55 * p);
         return {
-          x: metrics.centerX,
+          x: startX,
           y: startY + (pauseY - startY) * eased,
         };
       }
 
       if (elapsed < note.dashStart) {
-        return { x: metrics.centerX, y: pauseY };
+        return { x: startX, y: pauseY };
       }
 
       const p = (elapsed - note.dashStart) / note.dashMs;
       return {
-        x: metrics.centerX + (targetX - metrics.centerX) * p,
+        x: startX + (targetX - startX) * p,
         y: pauseY + (targetY - pauseY) * p,
       };
     }
@@ -682,6 +805,21 @@
       if (delta > note.hitWindowMs) return false;
 
       const metrics = this.getLayoutMetrics();
+      const targetX = metrics.laneX[note.lane];
+      const feedbackY = metrics.targetY - metrics.shapeRadius * 1.38;
+      const accuracy = Math.max(0, 1 - delta / Math.max(1, note.hitWindowMs));
+
+      if (accuracy < 0.3) {
+        note.state = "missed";
+        note.holdMissedAt = note.isHold ? elapsed : 0;
+        note.outlineFadeStart = elapsed;
+        this.triggerJudgment("MISS", targetX, feedbackY, elapsed);
+        this.applyMiss();
+        return false;
+      }
+
+      const isPerfect = accuracy >= 0.8;
+      const judgment = isPerfect ? "PERFECT" : "GOOD";
 
       if (note.isHold) {
         note.state = "holding";
@@ -691,15 +829,9 @@
         this.hits += 1;
         this.combo += 1;
         if (this.combo > this.maxCombo) this.maxCombo = this.combo;
-        this.addScore(60 + Math.min(this.combo, 30) * 6);
+        this.addScore((isPerfect ? 80 : 55) + Math.min(this.combo, 30) * 6);
         this.sound.playHoldStart(this.combo);
-        this.addFeedback(
-          metrics.laneX[note.lane],
-          metrics.targetY - metrics.shapeRadius * 1.4,
-          "HOLD!",
-          "#1f4f8e",
-          elapsed
-        );
+        this.triggerJudgment(judgment, targetX, feedbackY, elapsed);
         this.emitHud();
         return true;
       }
@@ -709,8 +841,9 @@
       this.hits += 1;
       this.combo += 1;
       if (this.combo > this.maxCombo) this.maxCombo = this.combo;
-      this.addScore(100 + Math.min(this.combo, 30) * 10);
+      this.addScore((isPerfect ? 120 : 90) + Math.min(this.combo, 30) * 10);
       this.sound.playHit(this.combo);
+      this.triggerJudgment(judgment, targetX, feedbackY, elapsed);
       this.emitHud();
       return true;
     }
@@ -720,32 +853,31 @@
       const metrics = this.getLayoutMetrics();
       const targetX = metrics.laneX[note.lane];
       const targetY = metrics.targetY;
+      const feedbackY = targetY - metrics.shapeRadius * 1.38;
       note.holdInput = null;
 
-      if (elapsed < note.releaseAt - note.releaseEarlyWindowMs) {
+      const releaseWindow =
+        elapsed < note.releaseAt ? note.releaseEarlyWindowMs : note.releaseLateWindowMs;
+      const releaseDelta = Math.abs(elapsed - note.releaseAt);
+      const accuracy = Math.max(0, 1 - releaseDelta / Math.max(1, releaseWindow));
+
+      if (accuracy < 0.3) {
         note.state = "missed";
         note.holdMissedAt = elapsed;
         note.outlineFadeStart = elapsed;
-        this.addFeedback(targetX, targetY - metrics.shapeRadius * 1.4, "EARLY", "#dc3d3d", elapsed);
+        this.triggerJudgment("MISS", targetX, feedbackY, elapsed);
         this.applyMiss();
         return;
       }
 
-      if (elapsed > note.releaseAt + note.releaseLateWindowMs) {
-        note.state = "missed";
-        note.holdMissedAt = elapsed;
-        note.outlineFadeStart = elapsed;
-        this.addFeedback(targetX, targetY - metrics.shapeRadius * 1.4, "LATE", "#dc3d3d", elapsed);
-        this.applyMiss();
-        return;
-      }
+      const isPerfect = accuracy >= 0.8;
 
       note.state = "fading_hit";
       note.fadeStart = elapsed;
       this.hits += 1;
       this.combo += 1;
       if (this.combo > this.maxCombo) this.maxCombo = this.combo;
-      this.addScore(150 + Math.min(this.combo, 30) * 12);
+      this.addScore((isPerfect ? 180 : 120) + Math.min(this.combo, 30) * 12);
       this.sound.playHoldRelease(this.combo);
       this.ripples.push({
         x: targetX,
@@ -754,7 +886,7 @@
         radius: metrics.shapeRadius * 1.85,
         createdAt: elapsed,
       });
-      this.addFeedback(targetX, targetY - metrics.shapeRadius * 1.4, "CLEAR!", "#2f7d32", elapsed);
+      this.triggerJudgment(isPerfect ? "PERFECT" : "GOOD", targetX, feedbackY, elapsed);
       this.emitHud();
     }
 
@@ -795,6 +927,7 @@
             this.lives = Math.min(MAX_LIVES, this.lives + 1);
             this.addScore(500);
             this.sound.playBossClear();
+            this.triggerJudgment("PERFECT", bx, by, elapsed);
           } else {
             this.sound.playBossTap(boss.taps, boss.requiredTaps);
           }
@@ -803,10 +936,11 @@
         }
       }
 
-      // 2) Check active notes near alignment
+      // 2) Check active notes near alignment (supports simultaneous left+right multi-touch)
       const hitRadius = Math.max(metrics.shapeRadius * 1.7, 60);
       let bestNote = null;
       let bestDelta = Infinity;
+      let bestDist = Infinity;
 
       for (let i = 0; i < this.notes.length; i += 1) {
         const note = this.notes[i];
@@ -819,9 +953,14 @@
         const pos = this.getNotePosition(note, elapsed, metrics);
         const dOutline = Math.hypot(px - targetX, py - targetY);
         const dShape = Math.hypot(px - pos.x, py - pos.y);
+        const dist = Math.min(dOutline, dShape);
 
-        if (Math.min(dOutline, dShape) <= hitRadius && delta < bestDelta) {
+        if (
+          dist <= hitRadius &&
+          (delta < bestDelta - 18 || (Math.abs(delta - bestDelta) <= 18 && dist < bestDist))
+        ) {
           bestDelta = delta;
+          bestDist = dist;
           bestNote = note;
         }
       }
@@ -1001,17 +1140,6 @@
         ctx.lineWidth = inReleaseWindow ? 6 : 4.5;
         ctx.lineCap = "round";
         ctx.stroke();
-
-        if (inReleaseWindow) {
-          ctx.font = `900 ${Math.round(metrics.shapeRadius * 0.52)}px "Pretendard", "Noto Sans KR", sans-serif`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "bottom";
-          ctx.lineWidth = 4;
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
-          ctx.strokeText("떼기!", targetX, targetY - metrics.shapeRadius * 1.55);
-          ctx.fillStyle = "#1f4f8e";
-          ctx.fillText("떼기!", targetX, targetY - metrics.shapeRadius * 1.55);
-        }
         ctx.restore();
       }
 
@@ -1109,7 +1237,8 @@
             ctx.moveTo(pos.x, pos.y - metrics.shapeRadius * 0.9);
             ctx.lineTo(pos.x, pos.y - metrics.shapeRadius * 2.1);
           } else {
-            const dx = targetX - metrics.centerX;
+            const startX = metrics.centerX + (note.spawnOffsetXFactor || 0) * metrics.shapeRadius;
+            const dx = targetX - startX;
             const dy = targetY - metrics.pauseY;
             const len = Math.max(1, Math.hypot(dx, dy));
             ctx.moveTo(pos.x - (dx / len) * metrics.shapeRadius * 0.85, pos.y - (dy / len) * metrics.shapeRadius * 0.85);
@@ -1234,21 +1363,33 @@
         ctx.restore();
       }
 
-      // Render floating feedback labels
+      // Render judgment images or fallback labels (PERFECT, GOOD, MISS, REMOVE)
       for (let i = 0; i < this.feedbacks.length; i += 1) {
         const fb = this.feedbacks[i];
         const p = Math.max(0, Math.min(1, (elapsed - fb.createdAt) / 480));
-        ctx.save();
-        ctx.globalAlpha = 1 - p;
-        ctx.font = `900 ${Math.round(metrics.shapeRadius * 0.56)}px "Pretendard", "Noto Sans KR", sans-serif`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+        const alpha = p > 0.55 ? 1 - (p - 0.55) / 0.45 : 1;
+        const popScale = p < 0.18 ? 0.72 + 0.28 * (p / 0.18) : 1;
         const fy = fb.y - p * 22;
-        ctx.strokeText(fb.text, fb.x, fy);
-        ctx.fillStyle = fb.color;
-        ctx.fillText(fb.text, fb.x, fy);
+        const asset = this.judgmentAssets[fb.type];
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, alpha);
+
+        if (asset && asset.image && asset.loaded && asset.image.naturalWidth > 0) {
+          const targetH = metrics.shapeRadius * 1.45 * asset.scale * popScale;
+          const aspect = asset.image.naturalWidth / Math.max(1, asset.image.naturalHeight);
+          const drawW = targetH * aspect;
+          ctx.drawImage(asset.image, fb.x - drawW / 2, fy - targetH / 2, drawW, targetH);
+        } else {
+          ctx.font = `900 ${Math.round(metrics.shapeRadius * 0.54 * popScale)}px "Pretendard", "Noto Sans KR", sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+          ctx.strokeText(fb.text, fb.x, fy);
+          ctx.fillStyle = fb.color;
+          ctx.fillText(fb.text, fb.x, fy);
+        }
         ctx.restore();
       }
 
@@ -1276,7 +1417,9 @@
     NOTES_PER_BOSS,
     HOLD_NOTE_PROBABILITY,
     MAX_NON_HOLD_STREAK,
+    DUAL_NOTE_PROBABILITY,
     MAX_SPEED_MULTIPLIER,
+    DEFAULT_JUDGMENT_ASSETS,
     getEndlessTimings,
   };
 })();

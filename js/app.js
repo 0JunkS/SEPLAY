@@ -539,6 +539,13 @@
         }
         if (gameEngine) gameEngine.setBackgroundImage(url);
       },
+      setJudgmentImages: (imageMap) => {
+        if (gameEngine) gameEngine.setJudgmentImages(imageMap);
+      },
+      triggerJudgment: (type, x, y) => {
+        if (gameEngine) gameEngine.triggerJudgment(type, x, y);
+      },
+      removeAllNotes: () => (gameEngine ? gameEngine.removeActiveNotes() : 0),
       getBestScore: () => bestScore,
       resetBestScore: () => {
         bestScore = 0;
