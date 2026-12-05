@@ -52,15 +52,26 @@
           </button>
         </div>
 
-        <button
-          type="button"
-          class="floating-sound-btn"
-          data-sound-toggle
-          aria-label="배경음악 켜기/끄기"
-          aria-pressed="false"
-        >
-          <span class="sound-toggle-label">BGM ON</span>
-        </button>
+        <div class="topbar-right-controls">
+          <button
+            type="button"
+            class="floating-sound-btn"
+            data-sound-toggle
+            aria-label="배경음악 켜기/끄기"
+            aria-pressed="false"
+          >
+            <span class="sound-toggle-label">BGM ON</span>
+          </button>
+
+          <button
+            type="button"
+            class="settings-icon-btn"
+            data-open-settings
+            aria-label="키 설정 창 열기"
+          >
+            <img src="./assets/icon-settings.png" alt="설정" class="settings-icon-btn__img" draggable="false" />
+          </button>
+        </div>
       </section>
 
       <!-- ==================== PLAY ENTRY SCREEN (2nd Reference Image) ==================== -->
@@ -90,15 +101,26 @@
             </svg>
           </button>
 
-          <button
-            type="button"
-            class="floating-sound-btn"
-            data-sound-toggle
-            aria-label="배경음악 켜기/끄기"
-            aria-pressed="false"
-          >
-            <span class="sound-toggle-label">BGM ON</span>
-          </button>
+          <div class="topbar-right-controls">
+            <button
+              type="button"
+              class="floating-sound-btn"
+              data-sound-toggle
+              aria-label="배경음악 켜기/끄기"
+              aria-pressed="false"
+            >
+              <span class="sound-toggle-label">BGM ON</span>
+            </button>
+
+            <button
+              type="button"
+              class="settings-icon-btn"
+              data-open-settings
+              aria-label="키 설정 창 열기"
+            >
+              <img src="./assets/icon-settings.png" alt="설정" class="settings-icon-btn__img" draggable="false" />
+            </button>
+          </div>
         </header>
 
         <div class="play-layout">
@@ -116,6 +138,219 @@
           >
             <span class="play-start-box__label">여기를 눌러 게임을<br />시작하십시오.</span>
           </button>
+        </div>
+      </section>
+
+      <!-- ==================== MODE SELECT SCREEN (싱글플레이 / 멀티플레이) ==================== -->
+      <section
+        class="screen"
+        id="screen-mode"
+        data-screen="mode"
+        aria-label="게임 모드 선택 화면"
+        hidden
+      >
+        <header class="subscreen-topbar">
+          <button
+            type="button"
+            class="back-btn"
+            data-action="back"
+            aria-label="대기 화면으로 돌아가기"
+          >
+            <svg viewBox="0 0 24 24" class="back-btn__icon" aria-hidden="true">
+              <path
+                d="M19 12H6M11 6l-6 6 6 6"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+
+          <div class="topbar-right-controls">
+            <button
+              type="button"
+              class="floating-sound-btn"
+              data-sound-toggle
+              aria-label="배경음악 켜기/끄기"
+              aria-pressed="false"
+            >
+              <span class="sound-toggle-label">BGM ON</span>
+            </button>
+
+            <button
+              type="button"
+              class="settings-icon-btn"
+              data-open-settings
+              aria-label="키 설정 창 열기"
+            >
+              <img src="./assets/icon-settings.png" alt="설정" class="settings-icon-btn__img" draggable="false" />
+            </button>
+          </div>
+        </header>
+
+        <div class="mode-layout">
+          <button
+            type="button"
+            class="mode-card mode-card--single"
+            id="mode-single-btn"
+            aria-label="싱글플레이 시작"
+          >
+            <span class="mode-card__label">싱글플레이</span>
+          </button>
+
+          <button
+            type="button"
+            class="mode-card mode-card--multi"
+            id="mode-multi-btn"
+            aria-label="멀티플레이 1대1 매칭 시작"
+          >
+            <span class="mode-card__label">멀티플레이</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== 1v1 MULTIPLAYER LOBBY SCREEN ==================== -->
+      <section
+        class="screen"
+        id="screen-multi"
+        data-screen="multi"
+        aria-label="1대1 멀티플레이 매칭 화면"
+        hidden
+      >
+        <header class="subscreen-topbar">
+          <button
+            type="button"
+            class="back-btn"
+            id="multi-cancel-btn"
+            aria-label="매칭 취소하고 돌아가기"
+          >
+            <svg viewBox="0 0 24 24" class="back-btn__icon" aria-hidden="true">
+              <path
+                d="M19 12H6M11 6l-6 6 6 6"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+
+          <div class="topbar-right-controls">
+            <button
+              type="button"
+              class="floating-sound-btn"
+              data-sound-toggle
+              aria-label="배경음악 켜기/끄기"
+              aria-pressed="false"
+            >
+              <span class="sound-toggle-label">BGM ON</span>
+            </button>
+
+            <button
+              type="button"
+              class="settings-icon-btn"
+              data-open-settings
+              aria-label="키 설정 창 열기"
+            >
+              <img src="./assets/icon-settings.png" alt="설정" class="settings-icon-btn__img" draggable="false" />
+            </button>
+          </div>
+        </header>
+
+        <div class="login-panel multi-panel" role="region" aria-label="1대1 멀티플레이 대기 영역">
+          <div class="login-panel__header">
+            <h1 class="login-panel__title">1:1 MULTIPLAYER</h1>
+          </div>
+
+          <div class="multi-lobby-body">
+            <div class="multi-spinner" id="multi-spinner" aria-hidden="true"></div>
+            <p class="multi-status-title" id="multi-status-title">상대방을 찾는 중...</p>
+            <p class="multi-status-desc" id="multi-status-desc">
+              하트 3개로 1대1 대결을 진행합니다.<br />
+              하트가 먼저 모두 사라지면 패배, 5분 경과 시 무승부입니다.
+            </p>
+            <div class="multi-match-vs" id="multi-match-vs" hidden>
+              <span class="multi-match-player" id="multi-vs-self">나</span>
+              <span class="multi-match-sep">VS</span>
+              <span class="multi-match-player" id="multi-vs-opp">상대</span>
+            </div>
+            <button type="button" class="login-action-btn login-action-btn--secondary multi-abort-btn" id="multi-abort-btn">
+              매칭 취소
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== KEY SETTINGS SCREEN ==================== -->
+      <section
+        class="screen"
+        id="screen-settings"
+        data-screen="settings"
+        aria-label="커스텀 키 설정 화면"
+        hidden
+      >
+        <header class="subscreen-topbar">
+          <button
+            type="button"
+            class="back-btn"
+            data-action="back"
+            aria-label="이전 화면으로 돌아가기"
+          >
+            <svg viewBox="0 0 24 24" class="back-btn__icon" aria-hidden="true">
+              <path
+                d="M19 12H6M11 6l-6 6 6 6"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+        </header>
+
+        <div class="login-panel settings-panel" role="region" aria-label="커스텀 키 설정 영역">
+          <div class="login-panel__header">
+            <h1 class="login-panel__title">SETTINGS</h1>
+          </div>
+
+          <div class="settings-section">
+            <h2 class="settings-section__title">PC 키 커스텀 설정</h2>
+            <p class="settings-section__desc">
+              변경할 레인 버튼을 누른 뒤 원하는 키보드의 키를 눌러 지정하세요.
+            </p>
+            <div class="keybind-grid" id="keybind-grid">
+              <button type="button" class="keybind-slot" data-lane-bind="0">
+                <span class="keybind-slot__lane">1번 레인</span>
+                <span class="keybind-slot__key" data-lane-label="0">D</span>
+              </button>
+              <button type="button" class="keybind-slot" data-lane-bind="1">
+                <span class="keybind-slot__lane">2번 레인</span>
+                <span class="keybind-slot__key" data-lane-label="1">F</span>
+              </button>
+              <button type="button" class="keybind-slot" data-lane-bind="2">
+                <span class="keybind-slot__lane">3번 레인</span>
+                <span class="keybind-slot__key" data-lane-label="2">J</span>
+              </button>
+              <button type="button" class="keybind-slot" data-lane-bind="3">
+                <span class="keybind-slot__lane">4번 레인</span>
+                <span class="keybind-slot__key" data-lane-label="3">K</span>
+              </button>
+            </div>
+            <p class="settings-hint" id="settings-keybind-hint" role="status" aria-live="polite"></p>
+          </div>
+
+          <div class="settings-actions">
+            <button type="button" class="login-action-btn login-action-btn--secondary" id="settings-reset-keys-btn">
+              기본 키 초기화 (D·F·J·K)
+            </button>
+            <button type="button" class="login-action-btn login-action-btn--primary" data-sound-toggle>
+              <span class="sound-toggle-label">BGM ON</span>
+            </button>
+          </div>
         </div>
       </section>
 
@@ -197,10 +432,15 @@
               <span class="game-stats__label">SCORE</span>
               <span class="game-stats__val" id="game-hud-score">0</span>
             </span>
-            <span class="game-stats__divider" aria-hidden="true"></span>
-            <span class="game-stats__item">
+            <span class="game-stats__divider" id="game-hud-best-div" aria-hidden="true"></span>
+            <span class="game-stats__item" id="game-hud-best-wrap">
               <span class="game-stats__label">BEST</span>
               <span class="game-stats__val" id="game-hud-best">0</span>
+            </span>
+            <span class="game-stats__divider" id="game-hud-timer-div" aria-hidden="true" hidden></span>
+            <span class="game-stats__item" id="game-hud-timer-wrap" hidden>
+              <span class="game-stats__label">TIME</span>
+              <span class="game-stats__val" id="game-hud-timer">05:00</span>
             </span>
             <span class="game-stats__divider" aria-hidden="true"></span>
             <span class="game-stats__combo" id="game-hud-combo">0 COMBO</span>
@@ -220,17 +460,44 @@
           </button>
         </div>
 
+        <!-- 1v1 Live Animated Leaderboard -->
+        <aside class="multi-leaderboard" id="multi-leaderboard" aria-label="실시간 1대1 순위표" hidden>
+          <div class="rank-card rank-card--self-first" id="multi-card-self" data-slot="0">
+            <div class="rank-card__left">
+              <span class="rank-card__place" id="multi-self-place">1st</span>
+              <span class="rank-card__name" id="multi-self-name">나</span>
+              <span class="rank-card__score" id="multi-self-score">0</span>
+            </div>
+            <div class="rank-card__right">
+              <span class="rank-card__life-label">남은 생명</span>
+              <span class="rank-card__life-val" id="multi-self-lives">♥♥♥ 3</span>
+            </div>
+          </div>
+
+          <div class="rank-card rank-card--opp" id="multi-card-opp" data-slot="1">
+            <div class="rank-card__left">
+              <span class="rank-card__place" id="multi-opp-place">2nd</span>
+              <span class="rank-card__name" id="multi-opp-name">상대</span>
+              <span class="rank-card__score" id="multi-opp-score">0</span>
+            </div>
+            <div class="rank-card__right">
+              <span class="rank-card__life-label">남은 생명</span>
+              <span class="rank-card__life-val" id="multi-opp-lives">♥♥♥ 3</span>
+            </div>
+          </div>
+        </aside>
+
         <div class="game-result-overlay" id="game-result-overlay" hidden>
           <div class="game-result-card">
             <span class="game-result-card__badge" id="game-result-newbest" hidden>NEW BEST!</span>
             <h2 class="game-result-card__title" id="game-result-title">GAME OVER</h2>
             <div class="game-result-scores">
               <div class="game-result-score-box">
-                <span class="game-result-score-box__label">SCORE</span>
+                <span class="game-result-score-box__label" id="game-result-box1-label">SCORE</span>
                 <span class="game-result-score-box__val" id="game-result-score">0</span>
               </div>
               <div class="game-result-score-box">
-                <span class="game-result-score-box__label">BEST</span>
+                <span class="game-result-score-box__label" id="game-result-box2-label">BEST</span>
                 <span class="game-result-score-box__val" id="game-result-best">0</span>
               </div>
             </div>
