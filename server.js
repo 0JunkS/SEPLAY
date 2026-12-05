@@ -60,9 +60,9 @@ function getEndlessTimingsForAi(elapsedMs) {
   const speedMultiplier = Math.min(1.95, 1 + 0.95 * intensity);
   return {
     intensity,
-    fallToPauseMs: Math.max(185, Math.round(380 / speedMultiplier)),
-    pauseMs: Math.max(100, Math.round(210 / speedMultiplier)),
-    dashMs: Math.max(210, Math.round(430 / speedMultiplier)),
+    fallToPauseMs: Math.max(200, Math.round(420 / speedMultiplier)),
+    pauseMs: 0,
+    dashMs: Math.max(225, Math.round(460 / speedMultiplier)),
     spawnIntervalMs: Math.max(360, Math.round(760 / speedMultiplier)),
   };
 }

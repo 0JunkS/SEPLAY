@@ -281,9 +281,9 @@
     return {
       intensity,
       speedMultiplier,
-      fallToPauseMs: Math.max(185, Math.round(380 / speedMultiplier)),
-      pauseMs: Math.max(100, Math.round(210 / speedMultiplier)),
-      dashMs: Math.max(210, Math.round(430 / speedMultiplier)),
+      fallToPauseMs: Math.max(200, Math.round(420 / speedMultiplier)),
+      pauseMs: 0,
+      dashMs: Math.max(225, Math.round(460 / speedMultiplier)),
       hitWindowMs: Math.max(150, Math.round(205 - 50 * intensity)),
       spawnIntervalMs: Math.max(360, Math.round(760 / speedMultiplier)),
     };
@@ -892,15 +892,10 @@
 
       if (elapsed < note.pauseStart) {
         const p = (elapsed - note.spawnAt) / note.fallToPauseMs;
-        const eased = p < 0 ? p * 0.45 : p * (0.45 + 0.55 * p);
         return {
           x: startX,
-          y: startY + (pauseY - startY) * eased,
+          y: startY + (pauseY - startY) * p,
         };
-      }
-
-      if (elapsed < note.dashStart) {
-        return { x: startX, y: pauseY };
       }
 
       const p = (elapsed - note.dashStart) / note.dashMs;
@@ -1390,8 +1385,7 @@
 
         if (
           !note.isHold &&
-          note.state === "active" &&
-          (elapsed < note.pauseStart || elapsed >= note.dashStart)
+          note.state === "active"
         ) {
           ctx.save();
           ctx.strokeStyle = SHAPE_PALETTE[note.shape].fill;
