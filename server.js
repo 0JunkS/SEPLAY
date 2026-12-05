@@ -12,11 +12,197 @@ const SCORES_FILE = path.join(DATA_DIR, "scores.json");
 const MULTI_MAX_LIVES = 3;
 const MULTI_MAX_DURATION_MS = 5 * 60 * 1000; // 5 minutes
 const MULTI_COUNTDOWN_MS = 2200;
-const MULTI_QUEUE_STALE_MS = 30000;
+const MULTI_BOT_WAIT_MS = 12000; // 12 seconds wait before AI bot match
+const MULTI_QUEUE_STALE_MS = 45000;
 const MULTI_PLAYER_STALE_MS = 18000;
+const PLACEMENT_MATCHES_REQUIRED = 5;
+
+const TIER_DEFINITIONS = [
+  { key: "bronze", name: "브론즈", minRp: 0, image: "./assets/tier-bronze.png" },
+  { key: "silver", name: "실버", minRp: 1000, image: "./assets/tier-silver.png" },
+  { key: "gold", name: "골드", minRp: 1400, image: "./assets/tier-gold.png" },
+  { key: "diamond", name: "다이아", minRp: 1800, image: "./assets/tier-diamond.png" },
+  { key: "se", name: "SE", minRp: 2200, image: "./assets/tier-se.png" },
+];
+
+const AI_TIER_PROFILES = {
+  bronze: { label: "브론즈 AI", missRate: 0.125, holdExtraMiss: 0.06, perfectRate: 0.32, bossClearRate: 0.35 },
+  silver: { label: "실버 AI", missRate: 0.072, holdExtraMiss: 0.035, perfectRate: 0.48, bossClearRate: 0.55 },
+  gold: { label: "골드 AI", missRate: 0.038, holdExtraMiss: 0.02, perfectRate: 0.64, bossClearRate: 0.75 },
+  diamond: { label: "다이아 AI", missRate: 0.017, holdExtraMiss: 0.008, perfectRate: 0.78, bossClearRate: 0.9 },
+  se: { label: "SE AI", missRate: 0.0065, holdExtraMiss: 0.002, perfectRate: 0.9, bossClearRate: 0.97 },
+};
+
+function getTierInfo(tierKey) {
+  return TIER_DEFINITIONS.find((t) => t.key === tierKey) || null;
+}
+
+function tierFromRp(rp) {
+  let matched = TIER_DEFINITIONS[0];
+  for (const t of TIER_DEFINITIONS) {
+    if (rp >= t.minRp) matched = t;
+  }
+  return matched.key;
+}
+
+function createSeededRng(seed) {
+  let a = (Number(seed) || 1) >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function getEndlessTimingsForAi(elapsedMs) {
+  const intensity = Math.min(1, Math.max(0, elapsedMs / 120000));
+  const speedMultiplier = Math.min(1.95, 1 + 0.95 * intensity);
+  return {
+    intensity,
+    fallToPauseMs: Math.max(185, Math.round(380 / speedMultiplier)),
+    pauseMs: Math.max(100, Math.round(210 / speedMultiplier)),
+    dashMs: Math.max(210, Math.round(430 / speedMultiplier)),
+    spawnIntervalMs: Math.max(360, Math.round(760 / speedMultiplier)),
+  };
+}
+
+function getOrDefaultRankedRecord(store, playerId, displayName = "") {
+  if (!store.ranked || typeof store.ranked !== "object") store.ranked = {};
+  const existing = store.ranked[playerId];
+  if (existing) {
+    if (displayName && !existing.displayName) existing.displayName = displayName;
+    return existing;
+  }
+  return {
+    playerId,
+    displayName,
+    placementPlayed: 0,
+    placementWins: 0,
+    placementLosses: 0,
+    placementDraws: 0,
+    placementPoints: 0,
+    rp: 0,
+    tier: null,
+    wins: 0,
+    losses: 0,
+    draws: 0,
+    updatedAt: null,
+  };
+}
+
+function serializeRankedProfile(record) {
+  const info = record && record.tier ? getTierInfo(record.tier) : null;
+  return {
+    playerId: record.playerId,
+    displayName: record.displayName || "",
+    placementPlayed: Number(record.placementPlayed) || 0,
+    placementRequired: PLACEMENT_MATCHES_REQUIRED,
+    placementWins: Number(record.placementWins) || 0,
+    placementLosses: Number(record.placementLosses) || 0,
+    placementDraws: Number(record.placementDraws) || 0,
+    tier: info ? info.key : null,
+    tierName: info ? info.name : "배치고사",
+    tierImage: info ? info.image : "",
+    rp: Number(record.rp) || 0,
+    wins: Number(record.wins) || 0,
+    losses: Number(record.losses) || 0,
+    draws: Number(record.draws) || 0,
+  };
+}
+
+function chooseAiTierForPlayer(record) {
+  if (record && record.tier && AI_TIER_PROFILES[record.tier]) {
+    return record.tier;
+  }
+  const played = record ? Number(record.placementPlayed) || 0 : 0;
+  const wins = record ? Number(record.placementWins) || 0 : 0;
+  if (played === 0) return "silver";
+  if (wins >= 4) return "se";
+  if (wins === 3) return "diamond";
+  if (wins === 2) return "gold";
+  if (wins === 1) return "silver";
+  return "bronze";
+}
+
+function recordRankedMatchOutcome(match) {
+  if (!match || match.queueType !== "ranked") return null;
+  const store = readStore();
+  if (!store.ranked || typeof store.ranked !== "object") store.ranked = {};
+  const updates = {};
+
+  for (const pid of match.order) {
+    const pState = match.players[pid];
+    if (!pState || pState.isBot) continue;
+
+    const record = getOrDefaultRankedRecord(store, pid, pState.displayName);
+    const before = serializeRankedProfile(record);
+    const isDraw = !match.winnerId;
+    const isWin = match.winnerId === pid;
+    let justPlaced = false;
+    let rpDelta = 0;
+
+    if (isWin) record.wins += 1;
+    else if (isDraw) record.draws += 1;
+    else record.losses += 1;
+
+    if (record.placementPlayed < PLACEMENT_MATCHES_REQUIRED) {
+      record.placementPlayed += 1;
+      if (isWin) record.placementWins += 1;
+      else if (isDraw) record.placementDraws += 1;
+      else record.placementLosses += 1;
+
+      const basePts = isWin ? 100 : isDraw ? 55 : 20;
+      const perfBonus = Math.min(20, Math.floor((pState.score || 0) / 450)) + (pState.lives || 0) * 6;
+      record.placementPoints += basePts + perfBonus;
+
+      if (record.placementPlayed >= PLACEMENT_MATCHES_REQUIRED) {
+        justPlaced = true;
+        const pts = record.placementPoints;
+        if (pts >= 540) {
+          record.tier = "se";
+          record.rp = 2250;
+        } else if (pts >= 430) {
+          record.tier = "diamond";
+          record.rp = 1880;
+        } else if (pts >= 320) {
+          record.tier = "gold";
+          record.rp = 1480;
+        } else if (pts >= 210) {
+          record.tier = "silver";
+          record.rp = 1080;
+        } else {
+          record.tier = "bronze";
+          record.rp = 720;
+        }
+      }
+    } else {
+      const prevRp = record.rp;
+      if (isWin) record.rp += 45;
+      else if (isDraw) record.rp += 10;
+      else record.rp = Math.max(0, record.rp - 30);
+      rpDelta = record.rp - prevRp;
+      record.tier = tierFromRp(record.rp);
+    }
+
+    record.displayName = pState.displayName || record.displayName;
+    record.updatedAt = new Date().toISOString();
+    store.ranked[pid] = record;
+
+    updates[pid] = {
+      before,
+      after: serializeRankedProfile(record),
+      justPlaced,
+      rpDelta,
+    };
+  }
+
+  writeStore(store);
+  return updates;
+}
 
 // ==================== 1v1 MULTIPLAYER IN-MEMORY STATE ====================
-const multiQueue = []; // [{ playerId, displayName, joinedAt }]
+const multiQueues = { ranked: [], casual: [] }; // [{ playerId, displayName, queueType, tier, joinedAt, botTimer }]
 const multiMatches = new Map(); // matchId -> match
 const playerMatchMap = new Map(); // playerId -> matchId
 const sseClients = new Map(); // playerId -> Set<res>
@@ -38,9 +224,14 @@ function serializeMatch(match) {
   if (!match) return null;
   const players = {};
   for (const [id, p] of Object.entries(match.players)) {
+    const tInfo = p.tier ? getTierInfo(p.tier) : null;
     players[id] = {
       playerId: p.playerId,
       displayName: p.displayName,
+      isBot: Boolean(p.isBot),
+      tier: tInfo ? tInfo.key : null,
+      tierName: tInfo ? tInfo.name : "배치고사",
+      tierImage: tInfo ? tInfo.image : "",
       lives: p.lives,
       score: p.score,
       combo: p.combo,
@@ -50,6 +241,8 @@ function serializeMatch(match) {
   }
   return {
     matchId: match.matchId,
+    queueType: match.queueType,
+    isBotMatch: Boolean(match.isBotMatch),
     status: match.status,
     seed: match.seed,
     countdownMs: MULTI_COUNTDOWN_MS,
@@ -59,6 +252,7 @@ function serializeMatch(match) {
     maxLives: MULTI_MAX_LIVES,
     winnerId: match.winnerId,
     finishReason: match.finishReason,
+    rankedUpdates: match.rankedUpdates || null,
     players,
     serverNow: Date.now(),
   };
@@ -67,6 +261,7 @@ function serializeMatch(match) {
 function broadcastMatch(match, eventName = "match_state") {
   const snapshot = serializeMatch(match);
   for (const playerId of match.order) {
+    if (match.players[playerId] && match.players[playerId].isBot) continue;
     sendSseEvent(playerId, eventName, snapshot);
   }
   return snapshot;
@@ -82,10 +277,17 @@ function finishMultiMatch(match, winnerId, finishReason) {
     clearTimeout(match.timeoutTimer);
     match.timeoutTimer = null;
   }
+  if (match.aiInterval) {
+    clearInterval(match.aiInterval);
+    match.aiInterval = null;
+  }
   for (const pid of match.order) {
     if (playerMatchMap.get(pid) === match.matchId) {
       playerMatchMap.delete(pid);
     }
+  }
+  if (match.queueType === "ranked") {
+    match.rankedUpdates = recordRankedMatchOutcome(match);
   }
   setTimeout(() => {
     multiMatches.delete(match.matchId);
@@ -102,8 +304,8 @@ function evaluateMatchTimeoutAndStale(match) {
   }
   if (now >= match.startedAt) {
     const [pA, pB] = match.order.map((id) => match.players[id]);
-    const aStale = now - pA.lastSeen > MULTI_PLAYER_STALE_MS;
-    const bStale = now - pB.lastSeen > MULTI_PLAYER_STALE_MS;
+    const aStale = !pA.isBot && now - pA.lastSeen > MULTI_PLAYER_STALE_MS;
+    const bStale = !pB.isBot && now - pB.lastSeen > MULTI_PLAYER_STALE_MS;
     if (aStale && !bStale) {
       finishMultiMatch(match, pB.playerId, "opponent_left");
       return true;
@@ -120,21 +322,264 @@ function evaluateMatchTimeoutAndStale(match) {
   return false;
 }
 
+function startAiMatchSimulation(match, botId, humanId, aiTier) {
+  const aiCfg = AI_TIER_PROFILES[aiTier] || AI_TIER_PROFILES.silver;
+  const chartRng = createSeededRng(match.seed);
+  const aiRollRng = createSeededRng((match.seed ^ 0x9e3779b9) >>> 0);
+
+  let nextSpawnAt = 600;
+  let notesSinceBoss = 0;
+  let nonHoldStreak = 0;
+  let lastLane = -1;
+  const pendingEvents = [];
+
+  function generateWavesUntil(targetElapsed) {
+    while (nextSpawnAt <= targetElapsed + 1500) {
+      const elapsed = nextSpawnAt;
+      const timings = getEndlessTimingsForAi(elapsed);
+
+      if (notesSinceBoss >= 14) {
+        notesSinceBoss = 0;
+        const bossDelay = timings.fallToPauseMs + timings.pauseMs + timings.dashMs + 150;
+        const bossStart = elapsed + bossDelay;
+        chartRng(); // requiredTaps
+        pendingEvents.push({ type: "boss", at: bossStart + 2500 });
+        nextSpawnAt = bossStart + 2500 + 520;
+        continue;
+      }
+
+      const isDual = chartRng() < 0.24;
+      const noteCount = isDual ? 2 : 1;
+      if (isDual) {
+        chartRng();
+        chartRng();
+        lastLane = 2;
+      } else {
+        const lane = Math.floor(chartRng() * 4);
+        if (lane === lastLane && chartRng() < 0.65) chartRng();
+        lastLane = lane;
+      }
+
+      const alignAt = elapsed + timings.fallToPauseMs + timings.pauseMs + timings.dashMs;
+      const isHold = nonHoldStreak >= 3 || chartRng() < 0.36;
+      nonHoldStreak = isHold ? 0 : nonHoldStreak + 1;
+      const holdDurationMs = isHold
+        ? Math.max(380, Math.round((640 + chartRng() * 260) / (1 + 0.45 * timings.intensity)))
+        : 0;
+
+      for (let i = 0; i < noteCount; i += 1) {
+        chartRng(); // shape
+        pendingEvents.push({
+          type: "note",
+          at: isHold ? alignAt + holdDurationMs : alignAt,
+          isHold,
+        });
+      }
+
+      notesSinceBoss += 1;
+      nextSpawnAt =
+        elapsed +
+        timings.spawnIntervalMs +
+        Math.round(holdDurationMs * 0.85) +
+        (isDual ? Math.round(timings.spawnIntervalMs * 0.2) : 0);
+    }
+  }
+
+  let lastBroadcastAt = 0;
+  match.aiInterval = setInterval(() => {
+    if (match.status !== "active") {
+      clearInterval(match.aiInterval);
+      match.aiInterval = null;
+      return;
+    }
+    const now = Date.now();
+    if (now < match.startedAt) return;
+    if (evaluateMatchTimeoutAndStale(match)) return;
+
+    const elapsed = now - match.startedAt;
+    generateWavesUntil(elapsed);
+
+    const bot = match.players[botId];
+    bot.lastSeen = now;
+    let changed = false;
+    let lifeLost = false;
+
+    while (pendingEvents.length > 0 && pendingEvents[0].at <= elapsed) {
+      const ev = pendingEvents.shift();
+      if (ev.type === "boss") {
+        if (aiRollRng() < aiCfg.bossClearRate) {
+          bot.hits += 1;
+          bot.combo += 1;
+          if (bot.combo > bot.maxCombo) bot.maxCombo = bot.combo;
+          bot.score += 500 + Math.floor(aiCfg.perfectRate * 140);
+        } else {
+          bot.combo = 0;
+          bot.lives = Math.max(0, bot.lives - 1);
+          lifeLost = true;
+        }
+        changed = true;
+      } else {
+        const missProb = aiCfg.missRate + (ev.isHold ? aiCfg.holdExtraMiss : 0);
+        if (aiRollRng() < missProb) {
+          bot.combo = 0;
+          bot.lives = Math.max(0, bot.lives - 1);
+          lifeLost = true;
+        } else {
+          const isPerfect = aiRollRng() < aiCfg.perfectRate;
+          bot.hits += ev.isHold ? 2 : 1;
+          bot.combo += ev.isHold ? 2 : 1;
+          if (bot.combo > bot.maxCombo) bot.maxCombo = bot.combo;
+          const base = ev.isHold ? (isPerfect ? 260 : 175) : isPerfect ? 120 : 90;
+          bot.score += base + Math.min(bot.combo, 30) * 10;
+        }
+        changed = true;
+      }
+
+      if (bot.lives <= 0) {
+        const human = match.players[humanId];
+        if (human && human.lives > 0) {
+          finishMultiMatch(match, humanId, "knockout");
+        } else {
+          finishMultiMatch(match, null, "double_ko_draw");
+        }
+        return;
+      }
+    }
+
+    if (changed && (lifeLost || now - lastBroadcastAt >= 480)) {
+      lastBroadcastAt = now;
+      broadcastMatch(match, "match_state");
+    }
+  }, 240);
+  match.aiInterval.unref();
+}
+
+function createAndStartMatch({ p1, p2, queueType, isBotMatch = false, aiTier = null }) {
+  const now = Date.now();
+  const matchId = `m_${crypto.randomBytes(6).toString("hex")}`;
+  const seed = crypto.randomInt(1, 2147483647);
+  const startedAt = now + MULTI_COUNTDOWN_MS;
+  const endsAt = startedAt + MULTI_MAX_DURATION_MS;
+
+  const match = {
+    matchId,
+    queueType,
+    isBotMatch,
+    status: "active",
+    seed,
+    createdAt: now,
+    startedAt,
+    endsAt,
+    winnerId: null,
+    finishReason: null,
+    rankedUpdates: null,
+    order: [p1.playerId, p2.playerId],
+    players: {
+      [p1.playerId]: {
+        playerId: p1.playerId,
+        displayName: p1.displayName,
+        isBot: Boolean(p1.isBot),
+        tier: p1.tier || null,
+        lives: MULTI_MAX_LIVES,
+        score: 0,
+        combo: 0,
+        maxCombo: 0,
+        hits: 0,
+        lastSeen: now,
+      },
+      [p2.playerId]: {
+        playerId: p2.playerId,
+        displayName: p2.displayName,
+        isBot: Boolean(p2.isBot),
+        tier: p2.tier || null,
+        lives: MULTI_MAX_LIVES,
+        score: 0,
+        combo: 0,
+        maxCombo: 0,
+        hits: 0,
+        lastSeen: now,
+      },
+    },
+    timeoutTimer: null,
+    aiInterval: null,
+  };
+
+  match.timeoutTimer = setTimeout(() => {
+    finishMultiMatch(match, null, "timeout_draw");
+  }, MULTI_COUNTDOWN_MS + MULTI_MAX_DURATION_MS);
+  match.timeoutTimer.unref();
+
+  multiMatches.set(matchId, match);
+  if (!p1.isBot) playerMatchMap.set(p1.playerId, matchId);
+  if (!p2.isBot) playerMatchMap.set(p2.playerId, matchId);
+
+  if (isBotMatch && p2.isBot) {
+    startAiMatchSimulation(match, p2.playerId, p1.playerId, aiTier || p2.tier || "silver");
+  }
+
+  return broadcastMatch(match, "match_found");
+}
+
 function removeFromQueue(playerId) {
-  for (let i = multiQueue.length - 1; i >= 0; i -= 1) {
-    if (multiQueue[i].playerId === playerId) {
-      multiQueue.splice(i, 1);
+  for (const qType of ["ranked", "casual"]) {
+    const q = multiQueues[qType];
+    for (let i = q.length - 1; i >= 0; i -= 1) {
+      if (q[i].playerId === playerId) {
+        if (q[i].botTimer) clearTimeout(q[i].botTimer);
+        q.splice(i, 1);
+      }
     }
   }
 }
 
-function pruneStaleQueue() {
+function findWaitingEntry(playerId) {
+  for (const qType of ["ranked", "casual"]) {
+    const found = multiQueues[qType].find((q) => q.playerId === playerId);
+    if (found) return found;
+  }
+  return null;
+}
+
+function pruneStaleQueue(queueType) {
   const now = Date.now();
-  for (let i = multiQueue.length - 1; i >= 0; i -= 1) {
-    if (now - multiQueue[i].joinedAt > MULTI_QUEUE_STALE_MS) {
-      multiQueue.splice(i, 1);
+  const q = multiQueues[queueType];
+  for (let i = q.length - 1; i >= 0; i -= 1) {
+    if (now - q[i].joinedAt > MULTI_QUEUE_STALE_MS) {
+      if (q[i].botTimer) clearTimeout(q[i].botTimer);
+      q.splice(i, 1);
     }
   }
+}
+
+function pairWithAiBot(playerId, queueType) {
+  const q = multiQueues[queueType];
+  const idx = q.findIndex((entry) => entry.playerId === playerId);
+  if (idx === -1) return;
+  const [human] = q.splice(idx, 1);
+  if (human.botTimer) clearTimeout(human.botTimer);
+
+  const store = readStore();
+  const rankedRecord = getOrDefaultRankedRecord(store, human.playerId, human.displayName);
+  const aiTier = chooseAiTierForPlayer(rankedRecord);
+  const aiCfg = AI_TIER_PROFILES[aiTier] || AI_TIER_PROFILES.silver;
+
+  createAndStartMatch({
+    p1: {
+      playerId: human.playerId,
+      displayName: human.displayName,
+      isBot: false,
+      tier: rankedRecord.tier || null,
+    },
+    p2: {
+      playerId: `ai_${aiTier}_${crypto.randomBytes(3).toString("hex")}`,
+      displayName: aiCfg.label,
+      isBot: true,
+      tier: aiTier,
+    },
+    queueType,
+    isBotMatch: true,
+    aiTier,
+  });
 }
 
 const MIME_TYPES = {
@@ -152,7 +597,7 @@ const MIME_TYPES = {
 function ensureStoreFile() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(SCORES_FILE)) {
-    fs.writeFileSync(SCORES_FILE, JSON.stringify({ players: {} }, null, 2), "utf8");
+    fs.writeFileSync(SCORES_FILE, JSON.stringify({ players: {}, ranked: {} }, null, 2), "utf8");
   }
 }
 
@@ -162,12 +607,13 @@ function readStore() {
     const raw = fs.readFileSync(SCORES_FILE, "utf8");
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed.players === "object" && parsed.players !== null) {
+      if (!parsed.ranked || typeof parsed.ranked !== "object") parsed.ranked = {};
       return parsed;
     }
   } catch (_err) {
     // Fall back to empty store if file was corrupted
   }
-  return { players: {} };
+  return { players: {}, ranked: {} };
 }
 
 function writeStore(store) {
@@ -417,7 +863,19 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // ==================== 1v1 MULTIPLAYER ROUTES ====================
+  // ==================== RANKED PROFILE & 1v1 MULTIPLAYER ROUTES ====================
+  if (pathname === "/api/ranked/profile" && req.method === "GET") {
+    const playerId = (url.searchParams.get("playerId") || "").trim().slice(0, 80);
+    if (!playerId) {
+      sendJson(res, 400, { error: "playerId is required" });
+      return;
+    }
+    const store = readStore();
+    const record = getOrDefaultRankedRecord(store, playerId);
+    sendJson(res, 200, serializeRankedProfile(record));
+    return;
+  }
+
   if (pathname === "/api/multi/stream" && req.method === "GET") {
     const playerId = (url.searchParams.get("playerId") || "").trim().slice(0, 80);
     if (!playerId) {
@@ -468,12 +926,16 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const playerId = String(body.playerId || "").trim().slice(0, 80);
       const displayName = String(body.displayName || "").trim().slice(0, 24) || "플레이어";
+      const queueType = body.queueType === "ranked" ? "ranked" : "casual";
+      const botWaitMs = Number.isFinite(Number(body.botWaitMs)) && Number(body.botWaitMs) >= 100
+        ? Math.min(MULTI_BOT_WAIT_MS, Math.floor(Number(body.botWaitMs)))
+        : MULTI_BOT_WAIT_MS;
       if (!playerId) {
         sendJson(res, 400, { error: "playerId is required" });
         return;
       }
 
-      pruneStaleQueue();
+      pruneStaleQueue(queueType);
       const existingMatchId = playerMatchMap.get(playerId);
       const existingMatch = existingMatchId ? multiMatches.get(existingMatchId) : null;
       if (existingMatch && existingMatch.status === "active") {
@@ -484,65 +946,60 @@ const server = http.createServer(async (req, res) => {
       playerMatchMap.delete(playerId);
       removeFromQueue(playerId);
 
-      if (multiQueue.length > 0) {
-        const opponent = multiQueue.shift();
-        const now = Date.now();
-        const matchId = `m_${crypto.randomBytes(6).toString("hex")}`;
-        const seed = crypto.randomInt(1, 2147483647);
-        const startedAt = now + MULTI_COUNTDOWN_MS;
-        const endsAt = startedAt + MULTI_MAX_DURATION_MS;
+      const store = readStore();
+      const rankedRecord = getOrDefaultRankedRecord(store, playerId, displayName);
+      const queue = multiQueues[queueType];
 
-        const match = {
-          matchId,
-          status: "active",
-          seed,
-          createdAt: now,
-          startedAt,
-          endsAt,
-          winnerId: null,
-          finishReason: null,
-          order: [opponent.playerId, playerId],
-          players: {
-            [opponent.playerId]: {
-              playerId: opponent.playerId,
-              displayName: opponent.displayName,
-              lives: MULTI_MAX_LIVES,
-              score: 0,
-              combo: 0,
-              maxCombo: 0,
-              hits: 0,
-              lastSeen: now,
-            },
-            [playerId]: {
-              playerId,
-              displayName,
-              lives: MULTI_MAX_LIVES,
-              score: 0,
-              combo: 0,
-              maxCombo: 0,
-              hits: 0,
-              lastSeen: now,
-            },
+      if (queue.length > 0) {
+        const opponent = queue.shift();
+        if (opponent.botTimer) clearTimeout(opponent.botTimer);
+        const snapshot = createAndStartMatch({
+          p1: {
+            playerId: opponent.playerId,
+            displayName: opponent.displayName,
+            isBot: false,
+            tier: opponent.tier || null,
           },
-          timeoutTimer: null,
-        };
-
-        match.timeoutTimer = setTimeout(() => {
-          finishMultiMatch(match, null, "timeout_draw");
-        }, MULTI_COUNTDOWN_MS + MULTI_MAX_DURATION_MS);
-        match.timeoutTimer.unref();
-
-        multiMatches.set(matchId, match);
-        playerMatchMap.set(opponent.playerId, matchId);
-        playerMatchMap.set(playerId, matchId);
-
-        const snapshot = broadcastMatch(match, "match_found");
-        sendJson(res, 200, { status: "matched", match: snapshot });
+          p2: {
+            playerId,
+            displayName,
+            isBot: false,
+            tier: rankedRecord.tier || null,
+          },
+          queueType,
+          isBotMatch: false,
+        });
+        sendJson(res, 200, {
+          status: "matched",
+          match: snapshot,
+          rankedProfile: serializeRankedProfile(rankedRecord),
+        });
         return;
       }
 
-      multiQueue.push({ playerId, displayName, joinedAt: Date.now() });
-      sendJson(res, 200, { status: "waiting", queueSize: multiQueue.length });
+      const joinedAt = Date.now();
+      const botTimer = setTimeout(() => {
+        pairWithAiBot(playerId, queueType);
+      }, botWaitMs);
+      botTimer.unref();
+
+      queue.push({
+        playerId,
+        displayName,
+        queueType,
+        tier: rankedRecord.tier || null,
+        joinedAt,
+        botTimer,
+      });
+
+      sendJson(res, 200, {
+        status: "waiting",
+        queueType,
+        queueSize: queue.length,
+        botFallbackAt: joinedAt + botWaitMs,
+        serverNow: joinedAt,
+        rankedProfile: serializeRankedProfile(rankedRecord),
+      });
     } catch (err) {
       sendJson(res, 400, { error: err.message || "Bad Request" });
     }
@@ -569,10 +1026,14 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    const qEntry = multiQueue.find((q) => q.playerId === playerId);
+    const qEntry = findWaitingEntry(playerId);
     if (qEntry) {
-      qEntry.joinedAt = Date.now();
-      sendJson(res, 200, { status: "waiting", queueSize: multiQueue.length });
+      sendJson(res, 200, {
+        status: "waiting",
+        queueType: qEntry.queueType,
+        queueSize: multiQueues[qEntry.queueType].length,
+        serverNow: Date.now(),
+      });
       return;
     }
 

@@ -986,6 +986,24 @@ body {
   color: #111111;
 }
 
+.rank-card__name-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.rank-card__tier {
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.rank-card__tier[hidden] {
+  display: none;
+}
+
 .rank-card__name {
   font-size: 0.72rem;
   font-weight: 800;
@@ -993,6 +1011,48 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.tier-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1.5px solid #dfd7c2;
+  box-shadow: 0 4px 10px rgba(32, 28, 20, 0.08);
+}
+
+.tier-pill[hidden] {
+  display: none;
+}
+
+.tier-pill__img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.tier-pill__img[hidden] {
+  display: none;
+}
+
+.tier-pill__text {
+  font-size: 0.84rem;
+  font-weight: 900;
+  color: #2c2a24;
+}
+
+.multi-wait-timer {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #3d6fc0;
+}
+
+.multi-wait-timer[hidden] {
+  display: none;
 }
 
 .rank-card__score {
@@ -1326,6 +1386,53 @@ body {
   font-weight: 900;
   color: #16335e;
   font-variant-numeric: tabular-nums;
+}
+
+.game-result-tier-box {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #f8fafd 0%, #edf4fc 100%);
+  border: 1.5px solid #cfe0f5;
+}
+
+.game-result-tier-box[hidden] {
+  display: none;
+}
+
+.game-result-tier-box__img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.game-result-tier-box__img[hidden] {
+  display: none;
+}
+
+.game-result-tier-box__info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 2px;
+}
+
+.game-result-tier-box__title {
+  font-size: 0.94rem;
+  font-weight: 900;
+  color: #16335e;
+}
+
+.game-result-tier-box__sub {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #4f6c96;
 }
 
 .game-result-card__meta {

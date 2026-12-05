@@ -211,6 +211,76 @@
         </div>
       </section>
 
+      <!-- ==================== MULTIPLAYER SUB-MODE SCREEN (랭킹전 / 일반전) ==================== -->
+      <section
+        class="screen"
+        id="screen-multi-mode"
+        data-screen="multi-mode"
+        aria-label="멀티플레이 모드 선택 화면"
+        hidden
+      >
+        <header class="subscreen-topbar">
+          <button
+            type="button"
+            class="back-btn"
+            data-action="back"
+            aria-label="이전 화면으로 돌아가기"
+          >
+            <svg viewBox="0 0 24 24" class="back-btn__icon" aria-hidden="true">
+              <path
+                d="M19 12H6M11 6l-6 6 6 6"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+
+          <div class="topbar-right-controls">
+            <button
+              type="button"
+              class="floating-sound-btn"
+              data-sound-toggle
+              aria-label="배경음악 켜기/끄기"
+              aria-pressed="false"
+            >
+              <span class="sound-toggle-label">BGM ON</span>
+            </button>
+
+            <button
+              type="button"
+              class="settings-icon-btn"
+              data-open-settings
+              aria-label="키 설정 창 열기"
+            >
+              <img src="./assets/icon-settings.png" alt="설정" class="settings-icon-btn__img" draggable="false" />
+            </button>
+          </div>
+        </header>
+
+        <div class="mode-layout">
+          <button
+            type="button"
+            class="mode-card mode-card--single"
+            id="multi-ranked-btn"
+            aria-label="랭킹전 시작"
+          >
+            <span class="mode-card__label">랭킹전</span>
+          </button>
+
+          <button
+            type="button"
+            class="mode-card mode-card--multi"
+            id="multi-casual-btn"
+            aria-label="일반전 시작"
+          >
+            <span class="mode-card__label">일반전</span>
+          </button>
+        </div>
+      </section>
+
       <!-- ==================== 1v1 MULTIPLAYER LOBBY SCREEN ==================== -->
       <section
         class="screen"
@@ -262,16 +332,21 @@
 
         <div class="login-panel multi-panel" role="region" aria-label="1대1 멀티플레이 대기 영역">
           <div class="login-panel__header">
-            <h1 class="login-panel__title">1:1 MULTIPLAYER</h1>
+            <h1 class="login-panel__title" id="multi-lobby-title">1:1 MULTIPLAYER</h1>
           </div>
 
           <div class="multi-lobby-body">
+            <div class="tier-pill" id="multi-lobby-tier-pill" hidden>
+              <img id="multi-lobby-tier-img" class="tier-pill__img" alt="티어 아이콘" hidden />
+              <span class="tier-pill__text" id="multi-lobby-tier-text">배치고사 0/5</span>
+            </div>
             <div class="multi-spinner" id="multi-spinner" aria-hidden="true"></div>
             <p class="multi-status-title" id="multi-status-title">상대방을 찾는 중...</p>
             <p class="multi-status-desc" id="multi-status-desc">
               하트 3개로 1대1 대결을 진행합니다.<br />
               하트가 먼저 모두 사라지면 패배, 5분 경과 시 무승부입니다.
             </p>
+            <p class="multi-wait-timer" id="multi-wait-timer" hidden></p>
             <div class="multi-match-vs" id="multi-match-vs" hidden>
               <span class="multi-match-player" id="multi-vs-self">나</span>
               <span class="multi-match-sep">VS</span>
@@ -465,7 +540,10 @@
           <div class="rank-card rank-card--self-first" id="multi-card-self" data-slot="0">
             <div class="rank-card__left">
               <span class="rank-card__place" id="multi-self-place">1st</span>
-              <span class="rank-card__name" id="multi-self-name">나</span>
+              <span class="rank-card__name-row">
+                <img class="rank-card__tier" id="multi-self-tier-img" alt="티어" hidden />
+                <span class="rank-card__name" id="multi-self-name">나</span>
+              </span>
               <span class="rank-card__score" id="multi-self-score">0</span>
             </div>
             <div class="rank-card__right">
@@ -477,7 +555,10 @@
           <div class="rank-card rank-card--opp" id="multi-card-opp" data-slot="1">
             <div class="rank-card__left">
               <span class="rank-card__place" id="multi-opp-place">2nd</span>
-              <span class="rank-card__name" id="multi-opp-name">상대</span>
+              <span class="rank-card__name-row">
+                <img class="rank-card__tier" id="multi-opp-tier-img" alt="티어" hidden />
+                <span class="rank-card__name" id="multi-opp-name">상대</span>
+              </span>
               <span class="rank-card__score" id="multi-opp-score">0</span>
             </div>
             <div class="rank-card__right">
@@ -491,6 +572,13 @@
           <div class="game-result-card">
             <span class="game-result-card__badge" id="game-result-newbest" hidden>NEW BEST!</span>
             <h2 class="game-result-card__title" id="game-result-title">GAME OVER</h2>
+            <div class="game-result-tier-box" id="game-result-tier-box" hidden>
+              <img class="game-result-tier-box__img" id="game-result-tier-img" alt="티어 배지" hidden />
+              <div class="game-result-tier-box__info">
+                <span class="game-result-tier-box__title" id="game-result-tier-title"></span>
+                <span class="game-result-tier-box__sub" id="game-result-tier-sub"></span>
+              </div>
+            </div>
             <div class="game-result-scores">
               <div class="game-result-score-box">
                 <span class="game-result-score-box__label" id="game-result-box1-label">SCORE</span>

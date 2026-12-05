@@ -1,5 +1,15 @@
 (() => {
-  const VALID_SCREENS = new Set(["main", "store", "play", "mode", "multi", "settings", "login", "game"]);
+  const VALID_SCREENS = new Set([
+    "main",
+    "store",
+    "play",
+    "mode",
+    "multi-mode",
+    "multi",
+    "settings",
+    "login",
+    "game",
+  ]);
   const DEFAULT_STORE_SLOTS = 6;
   const TRANSITION_MS = 240;
   const BEST_SCORE_KEY = "seplay_best_score_v1";
@@ -67,9 +77,16 @@
 
   const modeSingleBtn = document.getElementById("mode-single-btn");
   const modeMultiBtn = document.getElementById("mode-multi-btn");
+  const multiRankedBtn = document.getElementById("multi-ranked-btn");
+  const multiCasualBtn = document.getElementById("multi-casual-btn");
 
   const multiCancelBtn = document.getElementById("multi-cancel-btn");
   const multiAbortBtn = document.getElementById("multi-abort-btn");
+  const multiLobbyTitle = document.getElementById("multi-lobby-title");
+  const multiLobbyTierPill = document.getElementById("multi-lobby-tier-pill");
+  const multiLobbyTierImg = document.getElementById("multi-lobby-tier-img");
+  const multiLobbyTierText = document.getElementById("multi-lobby-tier-text");
+  const multiWaitTimer = document.getElementById("multi-wait-timer");
   const multiSpinner = document.getElementById("multi-spinner");
   const multiStatusTitle = document.getElementById("multi-status-title");
   const multiStatusDesc = document.getElementById("multi-status-desc");
@@ -81,10 +98,12 @@
   const multiCardSelf = document.getElementById("multi-card-self");
   const multiCardOpp = document.getElementById("multi-card-opp");
   const multiSelfPlace = document.getElementById("multi-self-place");
+  const multiSelfTierImg = document.getElementById("multi-self-tier-img");
   const multiSelfName = document.getElementById("multi-self-name");
   const multiSelfScore = document.getElementById("multi-self-score");
   const multiSelfLives = document.getElementById("multi-self-lives");
   const multiOppPlace = document.getElementById("multi-opp-place");
+  const multiOppTierImg = document.getElementById("multi-opp-tier-img");
   const multiOppName = document.getElementById("multi-opp-name");
   const multiOppScore = document.getElementById("multi-opp-score");
   const multiOppLives = document.getElementById("multi-opp-lives");
@@ -98,6 +117,10 @@
   const gameResultOverlay = document.getElementById("game-result-overlay");
   const gameResultNewBest = document.getElementById("game-result-newbest");
   const gameResultTitle = document.getElementById("game-result-title");
+  const gameResultTierBox = document.getElementById("game-result-tier-box");
+  const gameResultTierImg = document.getElementById("game-result-tier-img");
+  const gameResultTierTitle = document.getElementById("game-result-tier-title");
+  const gameResultTierSub = document.getElementById("game-result-tier-sub");
   const gameResultBox1Label = document.getElementById("game-result-box1-label");
   const gameResultBox2Label = document.getElementById("game-result-box2-label");
   const gameResultScore = document.getElementById("game-result-score");
@@ -426,17 +449,63 @@
     window.SEPlayGameEngine && window.SEPlayGameEngine.EndlessRhythmGame;
 
   let activeMode = "single"; // single | multi
+  let multiQueueType = "ranked"; // ranked | casual
   let multiState = {
     matchId: "",
     status: "idle", // idle | waiting | countdown | playing | finished
     eventSource: null,
     pollTimer: 0,
+    waitTimerInterval: 0,
+    botFallbackAt: 0,
     countdownTimer: 0,
     lastSyncSentAt: 0,
     lastSyncedLives: MULTI_MAX_LIVES,
     lastSelfSlot: 0,
     match: null,
+    rankedProfile: null,
   };
+
+  function renderTierPill(profile, queueType) {
+    if (!multiLobbyTierPill || !multiLobbyTierText) return;
+    if (queueType !== "ranked") {
+      multiLobbyTierPill.hidden = true;
+      return;
+    }
+    multiLobbyTierPill.hidden = false;
+    if (profile && profile.tier && profile.tierImage) {
+      if (multiLobbyTierImg) {
+        multiLobbyTierImg.src = profile.tierImage;
+        multiLobbyTierImg.hidden = false;
+      }
+      multiLobbyTierText.textContent = `${profile.tierName} · ${profile.rp.toLocaleString()} RP`;
+    } else {
+      if (multiLobbyTierImg) {
+        multiLobbyTierImg.removeAttribute("src");
+        multiLobbyTierImg.hidden = true;
+      }
+      const played = profile ? profile.placementPlayed || 0 : 0;
+      const req = profile ? profile.placementRequired || 5 : 5;
+      multiLobbyTierText.textContent = `배치고사 ${played}/${req}`;
+    }
+  }
+
+  async function refreshRankedProfile() {
+    try {
+      const profile = await fetchJsonSafely(
+        `${RENDER_API_BASE}/api/ranked/profile?playerId=${encodeURIComponent(playerId)}`,
+        { cache: "no-store" }
+      );
+      if (profile) {
+        multiState.rankedProfile = profile;
+        if (currentScreen === "multi") {
+          renderTierPill(profile, multiQueueType);
+        }
+      }
+      return profile;
+    } catch (_err) {
+      return null;
+    }
+  }
 
   function getSelfDisplayName() {
     return authUser && authUser.displayName ? authUser.displayName : "나";
@@ -499,6 +568,24 @@
 
     if (multiSelfPlace) multiSelfPlace.textContent = selfFirst ? "1st" : "2nd";
     if (multiOppPlace) multiOppPlace.textContent = selfFirst ? "2nd" : "1st";
+    if (multiSelfTierImg) {
+      if (selfData.tierImage) {
+        multiSelfTierImg.src = selfData.tierImage;
+        multiSelfTierImg.hidden = false;
+      } else {
+        multiSelfTierImg.removeAttribute("src");
+        multiSelfTierImg.hidden = true;
+      }
+    }
+    if (multiOppTierImg) {
+      if (oppData.tierImage) {
+        multiOppTierImg.src = oppData.tierImage;
+        multiOppTierImg.hidden = false;
+      } else {
+        multiOppTierImg.removeAttribute("src");
+        multiOppTierImg.hidden = true;
+      }
+    }
     if (multiSelfName) multiSelfName.textContent = selfData.displayName || "나";
     if (multiOppName) multiOppName.textContent = oppData.displayName || "상대";
     if (multiSelfScore) multiSelfScore.textContent = (selfData.score || 0).toLocaleString();
@@ -521,6 +608,10 @@
     if (multiState.pollTimer) {
       window.clearInterval(multiState.pollTimer);
       multiState.pollTimer = 0;
+    }
+    if (multiState.waitTimerInterval) {
+      window.clearInterval(multiState.waitTimerInterval);
+      multiState.waitTimerInterval = 0;
     }
     if (multiState.countdownTimer) {
       window.clearTimeout(multiState.countdownTimer);
@@ -603,6 +694,48 @@
     if (gameResultScore) gameResultScore.textContent = (selfData.score || 0).toLocaleString();
     if (gameResultBest) gameResultBest.textContent = (oppData.score || 0).toLocaleString();
 
+    const rankedUpdate = match.rankedUpdates && match.rankedUpdates[playerId];
+    if (gameResultTierBox) {
+      if (match.queueType === "ranked" && rankedUpdate && rankedUpdate.after) {
+        const after = rankedUpdate.after;
+        multiState.rankedProfile = after;
+        gameResultTierBox.hidden = false;
+        if (after.tier && after.tierImage && gameResultTierImg) {
+          gameResultTierImg.src = after.tierImage;
+          gameResultTierImg.hidden = false;
+        } else if (gameResultTierImg) {
+          gameResultTierImg.removeAttribute("src");
+          gameResultTierImg.hidden = true;
+        }
+        if (rankedUpdate.justPlaced) {
+          if (gameResultTierTitle) {
+            gameResultTierTitle.textContent = `배치고사 완료! ${after.tierName} 배정`;
+          }
+          if (gameResultTierSub) {
+            gameResultTierSub.textContent = `${after.placementWins}승 ${after.placementDraws}무 ${after.placementLosses}패 · ${after.rp.toLocaleString()} RP`;
+          }
+        } else if (!after.tier) {
+          if (gameResultTierTitle) {
+            gameResultTierTitle.textContent = `배치고사 ${after.placementPlayed}/${after.placementRequired} 완료`;
+          }
+          if (gameResultTierSub) {
+            gameResultTierSub.textContent = `5판 완료 후 티어가 배정됩니다 (${after.placementWins}승 ${after.placementDraws}무 ${after.placementLosses}패)`;
+          }
+        } else {
+          const deltaStr =
+            rankedUpdate.rpDelta >= 0 ? `+${rankedUpdate.rpDelta}` : `${rankedUpdate.rpDelta}`;
+          if (gameResultTierTitle) {
+            gameResultTierTitle.textContent = `${after.tierName} · ${after.rp.toLocaleString()} RP (${deltaStr})`;
+          }
+          if (gameResultTierSub) {
+            gameResultTierSub.textContent = `랭킹전 ${after.wins}승 ${after.draws}무 ${after.losses}패`;
+          }
+        }
+      } else {
+        gameResultTierBox.hidden = true;
+      }
+    }
+
     if (gameResultMeta) {
       if (match.finishReason === "timeout_draw") {
         gameResultMeta.textContent = "5분 시간 종료로 무승부 처리되었습니다.";
@@ -611,7 +744,9 @@
       } else if (isDraw) {
         gameResultMeta.textContent = "두 플레이어의 하트가 동시에 소진되어 무승부입니다.";
       } else if (isWin) {
-        gameResultMeta.textContent = "상대방의 하트가 먼저 소진되어 승리했습니다!";
+        gameResultMeta.textContent = match.isBotMatch
+          ? `${oppData.displayName || "AI"}의 하트가 먼저 소진되어 승리했습니다!`
+          : "상대방의 하트가 먼저 소진되어 승리했습니다!";
       } else {
         gameResultMeta.textContent = "하트가 먼저 모두 소진되어 패배했습니다.";
       }
@@ -674,11 +809,21 @@
 
     if (multiState.status === "waiting" || multiState.status === "idle") {
       multiState.status = "countdown";
+      if (multiState.waitTimerInterval) {
+        window.clearInterval(multiState.waitTimerInterval);
+        multiState.waitTimerInterval = 0;
+      }
+      if (multiWaitTimer) multiWaitTimer.hidden = true;
       if (multiSpinner) multiSpinner.hidden = true;
       const oppId = Object.keys(match.players).find((id) => id !== playerId);
+      const oppObj = oppId ? match.players[oppId] : null;
       const selfName = (match.players[playerId] && match.players[playerId].displayName) || getSelfDisplayName();
-      const oppName = (oppId && match.players[oppId] && match.players[oppId].displayName) || "상대";
-      if (multiStatusTitle) multiStatusTitle.textContent = "상대를 찾았습니다!";
+      const oppName = (oppObj && oppObj.displayName) || "상대";
+      if (multiStatusTitle) {
+        multiStatusTitle.textContent = match.isBotMatch
+          ? `${oppName}와(과) 매칭되었습니다!`
+          : "상대를 찾았습니다!";
+      }
       if (multiStatusDesc) multiStatusDesc.textContent = "잠시 후 1대1 대결이 시작됩니다.";
       if (multiVsSelf) multiVsSelf.textContent = selfName;
       if (multiVsOpp) multiVsOpp.textContent = oppName;
@@ -704,20 +849,34 @@
     } catch (_err) {}
   }
 
-  async function startMultiMatchmaking() {
+  async function startMultiMatchmaking(queueType = multiQueueType, options = {}) {
     await sendMultiLeave(false);
     activeMode = "multi";
+    multiQueueType = queueType === "casual" ? "casual" : "ranked";
     multiState.status = "waiting";
 
+    if (multiLobbyTitle) {
+      multiLobbyTitle.textContent = multiQueueType === "ranked" ? "RANKED 1:1" : "CASUAL 1:1";
+    }
+    renderTierPill(multiState.rankedProfile, multiQueueType);
+
     if (multiSpinner) multiSpinner.hidden = false;
-    if (multiStatusTitle) multiStatusTitle.textContent = "상대방을 찾는 중...";
+    if (multiStatusTitle) {
+      multiStatusTitle.textContent =
+        multiQueueType === "ranked" ? "랭킹전 상대를 찾는 중..." : "일반전 상대를 찾는 중...";
+    }
     if (multiStatusDesc) {
       multiStatusDesc.innerHTML =
-        "하트 3개로 1대1 대결을 진행합니다.<br />하트가 먼저 모두 사라지면 패배, 5분 경과 시 무승부입니다.";
+        "하트 3개로 1대1 대결을 진행합니다.<br />12초 내 매칭이 안 되면 티어 맞춤 AI와 대결합니다.";
+    }
+    if (multiWaitTimer) {
+      multiWaitTimer.textContent = "AI 대전 자동 전환까지 12초";
+      multiWaitTimer.hidden = false;
     }
     if (multiMatchVs) multiMatchVs.hidden = true;
 
     showScreen("multi");
+    refreshRankedProfile();
 
     if (typeof window.EventSource === "function") {
       try {
@@ -743,30 +902,52 @@
       } catch (_err) {}
     }
 
-    multiState.pollTimer = window.setInterval(pollMultiStatus, 1400);
+    multiState.pollTimer = window.setInterval(pollMultiStatus, 1000);
 
     try {
+      const queueBody = {
+        playerId,
+        displayName: getSelfDisplayName(),
+        queueType: multiQueueType,
+      };
+      if (options && Number.isFinite(options.botWaitMs)) {
+        queueBody.botWaitMs = options.botWaitMs;
+      }
       const data = await fetchJsonSafely(`${RENDER_API_BASE}/api/multi/queue`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          playerId,
-          displayName: getSelfDisplayName(),
-        }),
+        body: JSON.stringify(queueBody),
       });
       if (!data) {
         if (multiStatusTitle) multiStatusTitle.textContent = "Render 서버 연결 실패";
         if (multiStatusDesc) {
           multiStatusDesc.textContent = "멀티플레이 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.";
         }
+        if (multiWaitTimer) multiWaitTimer.hidden = true;
         if (multiSpinner) multiSpinner.hidden = true;
         return;
       }
+      if (data.rankedProfile) {
+        multiState.rankedProfile = data.rankedProfile;
+        renderTierPill(data.rankedProfile, multiQueueType);
+      }
       if (data.status === "matched" && data.match) {
         handleMultiMatchSnapshot(data.match);
+      } else if (data.botFallbackAt) {
+        const offset = (data.serverNow || Date.now()) - Date.now();
+        multiState.botFallbackAt = data.botFallbackAt - offset;
+        multiState.waitTimerInterval = window.setInterval(() => {
+          if (multiState.status !== "waiting") return;
+          const remSec = Math.max(0, Math.ceil((multiState.botFallbackAt - Date.now()) / 1000));
+          if (multiWaitTimer) {
+            multiWaitTimer.textContent =
+              remSec > 0 ? `AI 대전 자동 전환까지 ${remSec}초` : "AI 상대를 불러오는 중...";
+          }
+        }, 250);
       }
     } catch (_err) {
       if (multiStatusTitle) multiStatusTitle.textContent = "네트워크 오류";
+      if (multiWaitTimer) multiWaitTimer.hidden = true;
       if (multiSpinner) multiSpinner.hidden = true;
     }
   }
@@ -801,6 +982,7 @@
               saveBestScore(bestScore);
             }
             if (gameResultNewBest) gameResultNewBest.hidden = !isNewBest;
+            if (gameResultTierBox) gameResultTierBox.hidden = true;
             if (gameResultTitle) gameResultTitle.textContent = "GAME OVER";
             if (gameResultBox1Label) gameResultBox1Label.textContent = "SCORE";
             if (gameResultBox2Label) gameResultBox2Label.textContent = "BEST";
@@ -932,9 +1114,13 @@
       showScreen("play");
       return;
     }
+    if (currentScreen === "multi-mode") {
+      showScreen("mode");
+      return;
+    }
     if (currentScreen === "multi") {
       sendMultiLeave(false);
-      showScreen("mode");
+      showScreen("multi-mode");
       return;
     }
     if (currentScreen === "game") {
@@ -999,20 +1185,35 @@
   }
 
   if (modeMultiBtn) {
-    modeMultiBtn.addEventListener("click", startMultiMatchmaking);
+    modeMultiBtn.addEventListener("click", () => {
+      ensureBgmPlaying();
+      showScreen("multi-mode");
+    });
+  }
+
+  if (multiRankedBtn) {
+    multiRankedBtn.addEventListener("click", () => {
+      startMultiMatchmaking("ranked");
+    });
+  }
+
+  if (multiCasualBtn) {
+    multiCasualBtn.addEventListener("click", () => {
+      startMultiMatchmaking("casual");
+    });
   }
 
   if (multiCancelBtn) {
     multiCancelBtn.addEventListener("click", () => {
       sendMultiLeave(false);
-      showScreen("mode");
+      showScreen("multi-mode");
     });
   }
 
   if (multiAbortBtn) {
     multiAbortBtn.addEventListener("click", () => {
       sendMultiLeave(false);
-      showScreen("mode");
+      showScreen("multi-mode");
     });
   }
 
@@ -1023,7 +1224,7 @@
   if (gameRetryBtn) {
     gameRetryBtn.addEventListener("click", () => {
       if (activeMode === "multi") {
-        startMultiMatchmaking();
+        startMultiMatchmaking(multiQueueType);
       } else {
         startEndlessGame();
       }
