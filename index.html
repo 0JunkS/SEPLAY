@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SE PLAY</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <div class="viewport-shell">
+    <main class="app-stage" id="app-stage" aria-label="SE PLAY Application">
+      <!-- ==================== MAIN SCREEN (Image Hotspot Navigation) ==================== -->
+      <section
+        class="screen screen--active"
+        id="screen-main"
+        data-screen="main"
+        aria-label="메인 화면"
+      >
+        <div class="image-scene">
+          <img
+            src="./assets/main-screen.png"
+            alt="SE PLAY 메인 화면"
+            class="image-scene__img"
+            draggable="false"
+          />
+
+          <!-- Image Hotspot: PLAY button (x: 111..464, y: 424..502 of 576x1024) -->
+          <button
+            type="button"
+            class="hotspot hotspot--play"
+            data-target="play"
+            aria-label="PLAY 화면으로 이동"
+          ></button>
+
+          <!-- Image Hotspot: STORE button (x: 111..464, y: 552..631 of 576x1024) -->
+          <button
+            type="button"
+            class="hotspot hotspot--store"
+            data-target="store"
+            aria-label="STORE 상점 창으로 이동"
+          ></button>
+
+          <!-- Image Hotspot: Google Login button + overlapping badge (x: 108..467, y: 739..852 + badge y: 687..775) -->
+          <button
+            type="button"
+            class="hotspot hotspot--login"
+            data-target="login"
+            aria-label="구글로 로그인 창으로 이동"
+          >
+            <span class="hotspot__badge" aria-hidden="true"></span>
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== STORE SCREEN ==================== -->
+      <section
+        class="screen"
+        id="screen-store"
+        data-screen="store"
+        aria-label="상점 화면"
+        hidden
+      >
+        <header class="subscreen-topbar">
+          <button
+            type="button"
+            class="back-btn"
+            data-action="back"
+            aria-label="메인 화면으로 돌아가기"
+          >
+            <svg viewBox="0 0 24 24" class="back-btn__icon" aria-hidden="true">
+              <path
+                d="M19 12H6M11 6l-6 6 6 6"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+        </header>
+
+        <div class="store-panel" role="region" aria-label="상점 영역">
+          <div class="store-panel__header">
+            <h1 class="store-panel__title">STORE</h1>
+          </div>
+
+          <!-- Empty Item Container Area (items intentionally excluded) -->
+          <div
+            class="store-items-area"
+            id="store-items-area"
+            aria-label="상점 아이템 배치 구역"
+          >
+            <div class="store-items-grid" id="store-items-grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== FULLSCREEN ENDLESS RHYTHM GAME SCREEN ==================== -->
+      <section
+        class="screen screen--game"
+        id="screen-game"
+        data-screen="game"
+        aria-label="무한 리듬 게임 화면"
+        hidden
+      >
+        <canvas class="game-canvas" id="game-canvas"></canvas>
+
+        <div class="game-hud">
+          <button
+            type="button"
+            class="game-exit-btn"
+            id="game-exit-btn"
+            aria-label="메인 화면으로 돌아가기"
+          >
+            <svg viewBox="0 0 24 24" class="back-btn__icon" aria-hidden="true">
+              <path
+                d="M19 12H6M11 6l-6 6 6 6"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+
+          <div class="game-stats" aria-live="polite">
+            <span class="game-stats__item">
+              <span class="game-stats__label">SCORE</span>
+              <span class="game-stats__val" id="game-hud-score">0</span>
+            </span>
+            <span class="game-stats__divider" aria-hidden="true"></span>
+            <span class="game-stats__item">
+              <span class="game-stats__label">BEST</span>
+              <span class="game-stats__val" id="game-hud-best">0</span>
+            </span>
+            <span class="game-stats__divider" aria-hidden="true"></span>
+            <span class="game-stats__combo" id="game-hud-combo">0 COMBO</span>
+            <span class="game-stats__divider" aria-hidden="true"></span>
+            <span class="game-stats__lives" id="game-hud-lives" aria-label="남은 라이프">♥♥♥♥♥</span>
+          </div>
+
+          <button
+            type="button"
+            class="game-sound-btn"
+            id="game-sound-btn"
+            aria-label="사운드 켜기/끄기"
+            aria-pressed="false"
+          >
+            <span id="game-sound-label">SOUND ON</span>
+          </button>
+        </div>
+
+        <div class="game-result-overlay" id="game-result-overlay" hidden>
+          <div class="game-result-card">
+            <span class="game-result-card__badge" id="game-result-newbest" hidden>NEW BEST!</span>
+            <h2 class="game-result-card__title" id="game-result-title">GAME OVER</h2>
+            <div class="game-result-scores">
+              <div class="game-result-score-box">
+                <span class="game-result-score-box__label">SCORE</span>
+                <span class="game-result-score-box__val" id="game-result-score">0</span>
+              </div>
+              <div class="game-result-score-box">
+                <span class="game-result-score-box__label">BEST</span>
+                <span class="game-result-score-box__val" id="game-result-best">0</span>
+              </div>
+            </div>
+            <p class="game-result-card__meta" id="game-result-meta"></p>
+            <div class="game-result-card__actions">
+              <button type="button" class="result-btn result-btn--secondary" id="game-retry-btn">
+                다시 하기
+              </button>
+              <button type="button" class="result-btn result-btn--primary" id="game-home-btn">
+                메인으로
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <audio id="bgm-audio" src="./assets/bgm.mp3" preload="auto" loop></audio>
+
+      <!-- ==================== GOOGLE LOGIN SCREEN (Reserved Container) ==================== -->
+      <section
+        class="screen"
+        id="screen-login"
+        data-screen="login"
+        aria-label="구글 로그인 화면"
+        hidden
+      >
+        <header class="subscreen-topbar">
+          <button
+            type="button"
+            class="back-btn"
+            data-action="back"
+            aria-label="메인 화면으로 돌아가기"
+          >
+            <svg viewBox="0 0 24 24" class="back-btn__icon" aria-hidden="true">
+              <path
+                d="M19 12H6M11 6l-6 6 6 6"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+        </header>
+
+        <div class="reserved-window" id="login-mount-root" role="region" aria-label="구글 로그인 예약 영역">
+          <span class="reserved-window__badge">GOOGLE LOGIN</span>
+          <p class="reserved-window__label">구글 로그인 화면 영역</p>
+          <p class="reserved-window__sub">구현 제외 구역 (추후 OAuth 연동)</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="./js/game.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

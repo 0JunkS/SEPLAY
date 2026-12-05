@@ -1,0 +1,646 @@
+:root {
+  --bg-gradient: linear-gradient(
+    180deg,
+    #f6f8fc 0%,
+    #cadef1 25%,
+    #9fc4e6 50%,
+    #a3cabb 75%,
+    #a9d18e 100%
+  );
+  --stage-shadow: 0 24px 60px rgba(28, 52, 84, 0.28);
+  --navy-ink: #1a3c70;
+  --store-surface: linear-gradient(180deg, rgba(79, 132, 212, 0.94) 0%, rgba(56, 104, 184, 0.96) 100%);
+  --store-surface-border: rgba(229, 242, 255, 0.55);
+  --slot-bg: rgba(240, 247, 255, 0.14);
+  --slot-border: rgba(222, 238, 255, 0.38);
+  --transition-fast: 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-screen: 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", "Segoe UI", sans-serif;
+  background: #182334;
+  color: #111827;
+  user-select: none;
+}
+
+.viewport-shell {
+  width: 100%;
+  height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 25% 20%, rgba(159, 196, 230, 0.22), transparent 55%),
+    radial-gradient(circle at 80% 80%, rgba(169, 209, 142, 0.18), transparent 55%),
+    #141d2b;
+}
+
+/* 9:16 portrait stage matching the 576x1024 reference screens */
+.app-stage {
+  position: relative;
+  width: min(100vw, calc(100dvh * 9 / 16));
+  height: min(100dvh, calc(100vw * 16 / 9));
+  aspect-ratio: 9 / 16;
+  overflow: hidden;
+  background: var(--bg-gradient);
+  box-shadow: var(--stage-shadow);
+}
+
+@media (min-width: 640px) {
+  .app-stage {
+    border-radius: 26px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+  }
+}
+
+.app-stage.app-stage--fullscreen {
+  width: 100vw;
+  height: 100dvh;
+  aspect-ratio: auto;
+  border-radius: 0;
+  border: none;
+  box-shadow: none;
+}
+
+/* ==================== SCREENS ==================== */
+.screen {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-gradient);
+  opacity: 0;
+  transform: scale(0.985);
+  pointer-events: none;
+  transition:
+    opacity var(--transition-screen),
+    transform var(--transition-screen);
+}
+
+.screen--active {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+}
+
+.screen[hidden] {
+  display: none;
+}
+
+/* ==================== MAIN SCREEN IMAGE HOTSPOTS ==================== */
+.image-scene {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.image-scene__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+.hotspot {
+  position: absolute;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  outline: none;
+  transition:
+    background-color var(--transition-fast),
+    box-shadow var(--transition-fast),
+    transform var(--transition-fast);
+}
+
+.hotspot:hover {
+  background-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 20px rgba(26, 60, 112, 0.16);
+}
+
+.hotspot:focus-visible {
+  background-color: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 0 0 2.5px rgba(255, 255, 255, 0.85), 0 8px 20px rgba(26, 60, 112, 0.18);
+}
+
+.hotspot:active {
+  transform: scale(0.98);
+  background-color: rgba(26, 60, 112, 0.1);
+}
+
+/* Coordinates derived directly from 576x1024 main-screen.png */
+.hotspot--play {
+  left: 19.27%;
+  top: 41.41%;
+  width: 61.46%;
+  height: 7.71%;
+  border-radius: clamp(6px, 1.8vw, 10px);
+}
+
+.hotspot--store {
+  left: 19.27%;
+  top: 53.91%;
+  width: 61.46%;
+  height: 7.81%;
+  border-radius: clamp(6px, 1.8vw, 10px);
+}
+
+.hotspot--login {
+  left: 18.75%;
+  top: 72.17%;
+  width: 62.5%;
+  height: 11.04%;
+  border-radius: clamp(14px, 4.5%, 24px);
+}
+
+/* Overlapping circular Google 'G' badge hit-area */
+.hotspot__badge {
+  position: absolute;
+  left: 50%;
+  top: -46.02%;
+  width: 24.44%;
+  aspect-ratio: 1;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  transition: background-color var(--transition-fast);
+}
+
+.hotspot--login:hover .hotspot__badge,
+.hotspot--login:focus-visible .hotspot__badge {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+
+/* ==================== SHARED SUB-SCREEN TOP BAR & BACK BUTTON ==================== */
+.subscreen-topbar {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 14%;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* Glossy circular back button matching store-reference.png (x: 32..102, y: 18..89 of 576x1024) */
+.back-btn {
+  position: absolute;
+  left: 5.56%;
+  top: 12.5%;
+  width: 12.33%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1.5px solid rgba(162, 188, 219, 0.9);
+  background:
+    radial-gradient(circle at 32% 24%, rgba(255, 255, 255, 0.95) 0%, rgba(235, 246, 255, 0.85) 38%, rgba(196, 224, 247, 0.92) 100%);
+  color: #1f4f8e;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow:
+    inset 0 3px 6px rgba(255, 255, 255, 0.95),
+    inset 0 -3px 6px rgba(122, 166, 214, 0.45),
+    0 5px 14px rgba(31, 79, 142, 0.2);
+  transition:
+    transform var(--transition-fast),
+    box-shadow var(--transition-fast),
+    filter var(--transition-fast);
+}
+
+.back-btn:hover,
+.back-btn:focus-visible {
+  transform: translateY(-1px) scale(1.04);
+  box-shadow:
+    inset 0 3px 6px rgba(255, 255, 255, 1),
+    inset 0 -3px 6px rgba(122, 166, 214, 0.55),
+    0 8px 18px rgba(31, 79, 142, 0.28);
+  outline: none;
+}
+
+.back-btn:active {
+  transform: scale(0.94);
+  filter: brightness(0.96);
+}
+
+.back-btn__icon {
+  width: 52%;
+  height: 52%;
+}
+
+/* ==================== STORE SCREEN ==================== */
+.store-panel {
+  position: absolute;
+  left: 5.21%;
+  top: 14.16%;
+  width: 89.58%;
+  height: 74.32%;
+  border-radius: clamp(28px, 8%, 48px);
+  background: var(--store-surface);
+  border: 2px solid var(--store-surface-border);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.42),
+    inset 0 -10px 24px rgba(28, 60, 120, 0.24),
+    0 20px 44px rgba(31, 66, 122, 0.26);
+  display: flex;
+  flex-direction: column;
+  padding: 6.5% 5.5% 6%;
+  gap: 4%;
+  overflow: hidden;
+}
+
+.store-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 3.2%;
+  border-bottom: 1.5px solid rgba(226, 240, 255, 0.28);
+  flex-shrink: 0;
+}
+
+.store-panel__title {
+  margin: 0;
+  font-size: clamp(1.25rem, 4.4vh, 2rem);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+  text-shadow: 0 2px 8px rgba(20, 44, 88, 0.28);
+}
+
+/* Scrollable container where store items will appear */
+.store-items-area {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 3.5%;
+  border-radius: clamp(16px, 4.5%, 24px);
+  background: rgba(20, 48, 96, 0.22);
+  border: 1.5px solid rgba(215, 234, 255, 0.24);
+  box-shadow: inset 0 4px 14px rgba(15, 36, 74, 0.22);
+}
+
+.store-items-area::-webkit-scrollbar {
+  width: 6px;
+}
+
+.store-items-area::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.store-items-area::-webkit-scrollbar-thumb {
+  background: rgba(226, 240, 255, 0.35);
+  border-radius: 999px;
+}
+
+.store-items-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(10px, 2.4vw, 16px);
+}
+
+/* Empty item slot box (ready for future item rendering) */
+.store-item-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 16px;
+  background: var(--slot-bg);
+  border: 1.5px solid var(--slot-border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 6px 14px rgba(18, 42, 84, 0.14);
+  min-height: 0;
+}
+
+.store-item-slot__thumb {
+  width: 100%;
+  aspect-ratio: 1 / 0.88;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1.5px dashed rgba(224, 239, 255, 0.42);
+}
+
+.store-item-slot__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.store-item-slot__line {
+  height: 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  width: 78%;
+}
+
+.store-item-slot__action {
+  height: 26px;
+  border-radius: 9px;
+  background: rgba(208, 232, 255, 0.24);
+  border: 1px solid rgba(226, 240, 255, 0.32);
+}
+
+/* ==================== RESERVED WINDOWS (LOGIN) ==================== */
+.reserved-window {
+  position: absolute;
+  left: 7%;
+  right: 7%;
+  top: 18%;
+  bottom: 14%;
+  border-radius: clamp(24px, 6%, 38px);
+  background: rgba(255, 255, 255, 0.56);
+  backdrop-filter: blur(10px);
+  border: 2px dashed rgba(45, 92, 158, 0.34);
+  box-shadow: 0 16px 36px rgba(31, 79, 142, 0.12);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  gap: 10px;
+}
+
+.reserved-window__badge {
+  display: inline-block;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: #d2e6f7;
+  color: var(--navy-ink);
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.reserved-window__label {
+  margin: 4px 0 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--navy-ink);
+}
+
+.reserved-window__sub {
+  margin: 0;
+  font-size: 0.88rem;
+  color: #466188;
+}
+
+/* ==================== FULLSCREEN ENDLESS RHYTHM GAME SCREEN ==================== */
+.screen--game {
+  background: #ffffff;
+  background-image: var(--game-bg-image, none);
+  background-size: cover;
+  background-position: center;
+  touch-action: none;
+}
+
+.game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.game-hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: max(14px, env(safe-area-inset-top, 14px)) 16px 12px;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.game-exit-btn,
+.game-sound-btn {
+  pointer-events: auto;
+  flex-shrink: 0;
+  border: 1.5px solid rgba(26, 60, 112, 0.16);
+  background: rgba(242, 247, 253, 0.92);
+  color: var(--navy-ink);
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(20, 42, 78, 0.1);
+  transition: transform var(--transition-fast), background-color var(--transition-fast);
+}
+
+.game-exit-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.game-sound-btn {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.game-exit-btn:active,
+.game-sound-btn:active {
+  transform: scale(0.94);
+}
+
+.game-stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 10px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(242, 247, 253, 0.92);
+  border: 1.5px solid rgba(26, 60, 112, 0.14);
+  box-shadow: 0 4px 12px rgba(20, 42, 78, 0.08);
+}
+
+.game-stats__item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.game-stats__label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #5b78a4;
+}
+
+.game-stats__val {
+  font-size: 0.9rem;
+  font-weight: 900;
+  color: #16335e;
+  font-variant-numeric: tabular-nums;
+}
+
+.game-stats__divider {
+  width: 1px;
+  height: 14px;
+  background: rgba(26, 60, 112, 0.16);
+}
+
+.game-stats__combo {
+  font-size: 0.85rem;
+  font-weight: 900;
+  color: #3b67b0;
+  font-variant-numeric: tabular-nums;
+}
+
+.game-stats__lives {
+  font-size: 0.9rem;
+  letter-spacing: 1px;
+  color: #f05454;
+}
+
+/* Result overlay when endless run ends */
+.game-result-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  z-index: 10;
+}
+
+.game-result-overlay[hidden] {
+  display: none;
+}
+
+.game-result-card {
+  width: min(100%, 370px);
+  padding: 28px 24px 24px;
+  border-radius: 26px;
+  background: #ffffff;
+  border: 2px solid #d2e4f6;
+  box-shadow: 0 22px 48px rgba(26, 60, 112, 0.16);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.game-result-card__badge {
+  display: inline-block;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: #fff1b8;
+  border: 1.5px solid #f4b400;
+  color: #9e6c00;
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+}
+
+.game-result-card__badge[hidden] {
+  display: none;
+}
+
+.game-result-card__title {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: var(--navy-ink);
+}
+
+.game-result-scores {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.game-result-score-box {
+  padding: 12px 10px;
+  border-radius: 16px;
+  background: #f1f7fd;
+  border: 1.5px solid #d8e8f8;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.game-result-score-box__label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #5b78a4;
+}
+
+.game-result-score-box__val {
+  font-size: 1.3rem;
+  font-weight: 900;
+  color: #16335e;
+  font-variant-numeric: tabular-nums;
+}
+
+.game-result-card__meta {
+  margin: 0 0 4px;
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: #4a6691;
+}
+
+.game-result-card__actions {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.result-btn {
+  height: 46px;
+  border-radius: 14px;
+  border: none;
+  font-size: 0.95rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform var(--transition-fast), filter var(--transition-fast);
+}
+
+.result-btn:active {
+  transform: scale(0.96);
+}
+
+.result-btn--primary {
+  background: #3d6fc0;
+  color: #ffffff;
+}
+
+.result-btn--secondary {
+  background: #e1eefb;
+  color: #1a3c70;
+}
