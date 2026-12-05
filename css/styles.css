@@ -1,13 +1,16 @@
 :root {
   --bg-gradient: linear-gradient(
     180deg,
-    #ffe699 0%,
-    #f1da94 25%,
-    #c9b787 50%,
-    #948978 75%,
+    #f6de96 0%,
+    #f2da95 12.5%,
+    #e9d391 25%,
+    #d9c58c 37.5%,
+    #c3b285 50%,
+    #a99c7d 62.5%,
+    #918777 75%,
+    #807973 87.5%,
     #767171 100%
   );
-  --stage-shadow: 0 24px 60px rgba(28, 26, 22, 0.34);
   --navy-ink: #1a3c70;
   --store-surface: linear-gradient(180deg, rgba(79, 132, 212, 0.94) 0%, rgba(56, 104, 184, 0.96) 100%);
   --store-surface-border: rgba(229, 242, 255, 0.55);
@@ -40,40 +43,22 @@ body {
 .viewport-shell {
   width: 100%;
   height: 100dvh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background:
-    radial-gradient(circle at 25% 20%, rgba(255, 230, 153, 0.16), transparent 55%),
-    radial-gradient(circle at 80% 80%, rgba(148, 137, 120, 0.18), transparent 55%),
-    #1c1a17;
+  background: var(--bg-gradient);
+  overflow: hidden;
 }
 
-/* 9:16 portrait stage matching the 576x1024 reference screens */
+/* Full-bleed responsive stage with zero bezels on any aspect ratio */
 .app-stage {
   position: relative;
-  width: min(100vw, calc(100dvh * 9 / 16));
-  height: min(100dvh, calc(100vw * 16 / 9));
-  aspect-ratio: 9 / 16;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
   background: var(--bg-gradient);
-  box-shadow: var(--stage-shadow);
-}
-
-@media (min-width: 640px) {
-  .app-stage {
-    border-radius: 26px;
-    border: 1px solid rgba(255, 255, 255, 0.22);
-  }
 }
 
 .app-stage.app-stage--fullscreen {
   width: 100vw;
   height: 100dvh;
-  aspect-ratio: auto;
-  border-radius: 0;
-  border: none;
-  box-shadow: none;
 }
 
 /* ==================== SCREENS ==================== */
@@ -102,18 +87,39 @@ body {
 }
 
 /* ==================== MAIN SCREEN IMAGE HOTSPOTS ==================== */
+#screen-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .image-scene {
   position: relative;
-  width: 100%;
-  height: 100%;
+  width: min(100vw, calc(100dvh * 9 / 16));
+  height: min(100dvh, calc(100vw * 16 / 9));
+  flex-shrink: 0;
 }
 
 .image-scene__img {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: fill;
+  object-fit: contain;
   pointer-events: none;
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    #000 2.5%,
+    #000 97.5%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    #000 2.5%,
+    #000 97.5%,
+    transparent 100%
+  );
 }
 
 .hotspot {
@@ -191,18 +197,18 @@ body {
 .subscreen-topbar {
   position: absolute;
   inset: 0 0 auto 0;
-  height: 14%;
+  height: auto;
   pointer-events: none;
   z-index: 5;
 }
 
-/* Glossy circular back button matching store-reference.png (x: 32..102, y: 18..89 of 576x1024) */
+/* Glossy circular back button */
 .back-btn {
   position: absolute;
-  left: 5.56%;
-  top: 12.5%;
-  width: 12.33%;
-  aspect-ratio: 1;
+  left: max(16px, env(safe-area-inset-left, 16px));
+  top: max(14px, env(safe-area-inset-top, 14px));
+  width: clamp(44px, min(11vw, 7dvh), 64px);
+  height: clamp(44px, min(11vw, 7dvh), 64px);
   border-radius: 50%;
   border: 1.5px solid rgba(176, 158, 108, 0.9);
   background:
@@ -247,11 +253,13 @@ body {
 /* ==================== STORE SCREEN ==================== */
 .store-panel {
   position: absolute;
-  left: 5.21%;
-  top: 14.16%;
-  width: 89.58%;
-  height: 74.32%;
-  border-radius: clamp(28px, 8%, 48px);
+  left: 50%;
+  top: 52%;
+  transform: translate(-50%, -50%);
+  width: min(90vw, 520px);
+  height: min(74dvh, 720px);
+  max-height: calc(100dvh - 104px);
+  border-radius: clamp(28px, 4.8vmin, 44px);
   background: var(--store-surface);
   border: 2px solid var(--store-surface-border);
   box-shadow:
@@ -260,8 +268,8 @@ body {
     0 20px 44px rgba(31, 66, 122, 0.26);
   display: flex;
   flex-direction: column;
-  padding: 6.5% 5.5% 6%;
-  gap: 4%;
+  padding: clamp(18px, 3dvh, 32px) clamp(16px, 3vw, 28px) clamp(16px, 2.8dvh, 28px);
+  gap: clamp(12px, 2dvh, 20px);
   overflow: hidden;
 }
 
@@ -361,11 +369,13 @@ body {
 /* ==================== GOOGLE LOGIN SCREEN ==================== */
 .login-panel {
   position: absolute;
-  left: 6%;
-  top: 15%;
-  width: 88%;
-  height: 73%;
-  border-radius: clamp(28px, 8%, 44px);
+  left: 50%;
+  top: 52%;
+  transform: translate(-50%, -50%);
+  width: min(90vw, 480px);
+  height: min(74dvh, 660px);
+  max-height: calc(100dvh - 104px);
+  border-radius: clamp(28px, 4.8vmin, 44px);
   background: rgba(255, 253, 245, 0.72);
   backdrop-filter: blur(12px);
   border: 2px solid rgba(255, 255, 255, 0.75);
@@ -374,8 +384,8 @@ body {
     0 20px 42px rgba(42, 36, 24, 0.18);
   display: flex;
   flex-direction: column;
-  padding: 7% 6% 6%;
-  gap: 5%;
+  padding: clamp(18px, 3.2dvh, 32px) clamp(18px, 3.2vw, 30px) clamp(16px, 2.8dvh, 28px);
+  gap: clamp(12px, 2.4dvh, 22px);
   overflow-y: auto;
 }
 
@@ -572,10 +582,10 @@ body {
 /* ==================== GLOBAL FLOATING SOUND TOGGLE ==================== */
 .floating-sound-btn {
   position: absolute;
-  top: 2.2%;
-  right: 4.5%;
-  height: 34px;
-  padding: 0 12px;
+  top: max(16px, env(safe-area-inset-top, 16px));
+  right: max(16px, env(safe-area-inset-right, 16px));
+  height: clamp(32px, 4.4dvh, 38px);
+  padding: 0 13px;
   border-radius: 999px;
   border: 1.5px solid rgba(255, 255, 255, 0.78);
   background: rgba(242, 248, 255, 0.82);
@@ -602,12 +612,23 @@ body {
 }
 
 /* ==================== PLAY ENTRY SCREEN (2nd Reference Image) ==================== */
+.play-layout {
+  width: min(90vw, 520px);
+  height: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(14px, 2.8dvh, 28px);
+  padding: max(70px, calc(env(safe-area-inset-top, 14px) + 56px)) 0 max(22px, 4.5dvh);
+}
+
 .play-rank-banner {
-  position: absolute;
-  left: 17.36%;
-  top: 6.2%;
-  width: 62.15%;
-  height: 14.8%;
+  position: relative;
+  width: min(82%, 380px);
+  height: clamp(72px, 14dvh, 136px);
+  flex-shrink: 0;
   background: #c9c9c9;
   clip-path: polygon(0 0, 91% 0, 100% 50%, 91% 100%, 0 100%);
   display: flex;
@@ -631,7 +652,7 @@ body {
 }
 
 .play-rank-banner__text {
-  font-size: clamp(1.3rem, 3.8vh, 2rem);
+  font-size: clamp(1.2rem, 3.6dvh, 2rem);
   font-weight: 900;
   color: #0b0b0b;
   letter-spacing: 0.02em;
@@ -639,18 +660,18 @@ body {
 }
 
 .play-rank-banner__sub {
-  font-size: clamp(0.68rem, 1.4vh, 0.82rem);
+  font-size: clamp(0.68rem, 1.4dvh, 0.84rem);
   font-weight: 700;
   color: #464646;
 }
 
 .play-start-box {
-  position: absolute;
-  left: 5.21%;
-  top: 24.8%;
-  width: 89.58%;
-  height: 63.57%;
-  border-radius: clamp(28px, 8%, 48px);
+  position: relative;
+  width: 100%;
+  flex: 1;
+  min-height: 140px;
+  max-height: min(63dvh, 620px);
+  border-radius: clamp(28px, 4.8vmin, 48px);
   border: 2px solid rgba(255, 255, 255, 0.55);
   background: #c5e0b4;
   color: #0b0b0b;

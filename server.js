@@ -1,12 +1,141 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const { URL } = require("url");
 
 const PORT = Number(process.env.PORT) || 3000;
 const ROOT_DIR = __dirname;
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT_DIR, "data");
 const SCORES_FILE = path.join(DATA_DIR, "scores.json");
+
+const MULTI_MAX_LIVES = 3;
+const MULTI_MAX_DURATION_MS = 5 * 60 * 1000; // 5 minutes
+const MULTI_COUNTDOWN_MS = 2200;
+const MULTI_QUEUE_STALE_MS = 30000;
+const MULTI_PLAYER_STALE_MS = 18000;
+
+// ==================== 1v1 MULTIPLAYER IN-MEMORY STATE ====================
+const multiQueue = []; // [{ playerId, displayName, joinedAt }]
+const multiMatches = new Map(); // matchId -> match
+const playerMatchMap = new Map(); // playerId -> matchId
+const sseClients = new Map(); // playerId -> Set<res>
+
+function sendSseEvent(playerId, eventName, payload) {
+  const clients = sseClients.get(playerId);
+  if (!clients || clients.size === 0) return;
+  const chunk = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const res of clients) {
+    try {
+      res.write(chunk);
+    } catch (_err) {
+      clients.delete(res);
+    }
+  }
+}
+
+function serializeMatch(match) {
+  if (!match) return null;
+  const players = {};
+  for (const [id, p] of Object.entries(match.players)) {
+    players[id] = {
+      playerId: p.playerId,
+      displayName: p.displayName,
+      lives: p.lives,
+      score: p.score,
+      combo: p.combo,
+      maxCombo: p.maxCombo,
+      hits: p.hits,
+    };
+  }
+  return {
+    matchId: match.matchId,
+    status: match.status,
+    seed: match.seed,
+    countdownMs: MULTI_COUNTDOWN_MS,
+    startedAt: match.startedAt,
+    endsAt: match.endsAt,
+    maxDurationMs: MULTI_MAX_DURATION_MS,
+    maxLives: MULTI_MAX_LIVES,
+    winnerId: match.winnerId,
+    finishReason: match.finishReason,
+    players,
+    serverNow: Date.now(),
+  };
+}
+
+function broadcastMatch(match, eventName = "match_state") {
+  const snapshot = serializeMatch(match);
+  for (const playerId of match.order) {
+    sendSseEvent(playerId, eventName, snapshot);
+  }
+  return snapshot;
+}
+
+function finishMultiMatch(match, winnerId, finishReason) {
+  if (!match || match.status !== "active") return serializeMatch(match);
+  match.status = "finished";
+  match.winnerId = winnerId || null;
+  match.finishReason = finishReason;
+  match.finishedAt = Date.now();
+  if (match.timeoutTimer) {
+    clearTimeout(match.timeoutTimer);
+    match.timeoutTimer = null;
+  }
+  for (const pid of match.order) {
+    if (playerMatchMap.get(pid) === match.matchId) {
+      playerMatchMap.delete(pid);
+    }
+  }
+  setTimeout(() => {
+    multiMatches.delete(match.matchId);
+  }, 60000).unref();
+  return broadcastMatch(match, "match_finished");
+}
+
+function evaluateMatchTimeoutAndStale(match) {
+  if (!match || match.status !== "active") return false;
+  const now = Date.now();
+  if (now >= match.endsAt) {
+    finishMultiMatch(match, null, "timeout_draw");
+    return true;
+  }
+  if (now >= match.startedAt) {
+    const [pA, pB] = match.order.map((id) => match.players[id]);
+    const aStale = now - pA.lastSeen > MULTI_PLAYER_STALE_MS;
+    const bStale = now - pB.lastSeen > MULTI_PLAYER_STALE_MS;
+    if (aStale && !bStale) {
+      finishMultiMatch(match, pB.playerId, "opponent_left");
+      return true;
+    }
+    if (bStale && !aStale) {
+      finishMultiMatch(match, pA.playerId, "opponent_left");
+      return true;
+    }
+    if (aStale && bStale) {
+      finishMultiMatch(match, null, "timeout_draw");
+      return true;
+    }
+  }
+  return false;
+}
+
+function removeFromQueue(playerId) {
+  for (let i = multiQueue.length - 1; i >= 0; i -= 1) {
+    if (multiQueue[i].playerId === playerId) {
+      multiQueue.splice(i, 1);
+    }
+  }
+}
+
+function pruneStaleQueue() {
+  const now = Date.now();
+  for (let i = multiQueue.length - 1; i >= 0; i -= 1) {
+    if (now - multiQueue[i].joinedAt > MULTI_QUEUE_STALE_MS) {
+      multiQueue.splice(i, 1);
+    }
+  }
+}
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -282,6 +411,236 @@ const server = http.createServer(async (req, res) => {
 
       const stats = computeStats(store, playerId, bestScore);
       sendJson(res, 200, stats);
+    } catch (err) {
+      sendJson(res, 400, { error: err.message || "Bad Request" });
+    }
+    return;
+  }
+
+  // ==================== 1v1 MULTIPLAYER ROUTES ====================
+  if (pathname === "/api/multi/stream" && req.method === "GET") {
+    const playerId = (url.searchParams.get("playerId") || "").trim().slice(0, 80);
+    if (!playerId) {
+      sendJson(res, 400, { error: "playerId is required" });
+      return;
+    }
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+      "Access-Control-Allow-Origin": "*",
+    });
+    res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, serverNow: Date.now() })}\n\n`);
+
+    if (!sseClients.has(playerId)) {
+      sseClients.set(playerId, new Set());
+    }
+    sseClients.get(playerId).add(res);
+
+    const activeMatchId = playerMatchMap.get(playerId);
+    const activeMatch = activeMatchId ? multiMatches.get(activeMatchId) : null;
+    if (activeMatch && activeMatch.status === "active") {
+      res.write(`event: match_found\ndata: ${JSON.stringify(serializeMatch(activeMatch))}\n\n`);
+    }
+
+    const pingTimer = setInterval(() => {
+      try {
+        res.write(": ping\n\n");
+      } catch (_err) {
+        clearInterval(pingTimer);
+      }
+    }, 15000);
+
+    req.on("close", () => {
+      clearInterval(pingTimer);
+      const set = sseClients.get(playerId);
+      if (set) {
+        set.delete(res);
+        if (set.size === 0) sseClients.delete(playerId);
+      }
+    });
+    return;
+  }
+
+  if (pathname === "/api/multi/queue" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const playerId = String(body.playerId || "").trim().slice(0, 80);
+      const displayName = String(body.displayName || "").trim().slice(0, 24) || "플레이어";
+      if (!playerId) {
+        sendJson(res, 400, { error: "playerId is required" });
+        return;
+      }
+
+      pruneStaleQueue();
+      const existingMatchId = playerMatchMap.get(playerId);
+      const existingMatch = existingMatchId ? multiMatches.get(existingMatchId) : null;
+      if (existingMatch && existingMatch.status === "active") {
+        existingMatch.players[playerId].lastSeen = Date.now();
+        sendJson(res, 200, { status: "matched", match: serializeMatch(existingMatch) });
+        return;
+      }
+      playerMatchMap.delete(playerId);
+      removeFromQueue(playerId);
+
+      if (multiQueue.length > 0) {
+        const opponent = multiQueue.shift();
+        const now = Date.now();
+        const matchId = `m_${crypto.randomBytes(6).toString("hex")}`;
+        const seed = crypto.randomInt(1, 2147483647);
+        const startedAt = now + MULTI_COUNTDOWN_MS;
+        const endsAt = startedAt + MULTI_MAX_DURATION_MS;
+
+        const match = {
+          matchId,
+          status: "active",
+          seed,
+          createdAt: now,
+          startedAt,
+          endsAt,
+          winnerId: null,
+          finishReason: null,
+          order: [opponent.playerId, playerId],
+          players: {
+            [opponent.playerId]: {
+              playerId: opponent.playerId,
+              displayName: opponent.displayName,
+              lives: MULTI_MAX_LIVES,
+              score: 0,
+              combo: 0,
+              maxCombo: 0,
+              hits: 0,
+              lastSeen: now,
+            },
+            [playerId]: {
+              playerId,
+              displayName,
+              lives: MULTI_MAX_LIVES,
+              score: 0,
+              combo: 0,
+              maxCombo: 0,
+              hits: 0,
+              lastSeen: now,
+            },
+          },
+          timeoutTimer: null,
+        };
+
+        match.timeoutTimer = setTimeout(() => {
+          finishMultiMatch(match, null, "timeout_draw");
+        }, MULTI_COUNTDOWN_MS + MULTI_MAX_DURATION_MS);
+        match.timeoutTimer.unref();
+
+        multiMatches.set(matchId, match);
+        playerMatchMap.set(opponent.playerId, matchId);
+        playerMatchMap.set(playerId, matchId);
+
+        const snapshot = broadcastMatch(match, "match_found");
+        sendJson(res, 200, { status: "matched", match: snapshot });
+        return;
+      }
+
+      multiQueue.push({ playerId, displayName, joinedAt: Date.now() });
+      sendJson(res, 200, { status: "waiting", queueSize: multiQueue.length });
+    } catch (err) {
+      sendJson(res, 400, { error: err.message || "Bad Request" });
+    }
+    return;
+  }
+
+  if (pathname === "/api/multi/status" && req.method === "GET") {
+    const playerId = (url.searchParams.get("playerId") || "").trim().slice(0, 80);
+    const matchIdParam = (url.searchParams.get("matchId") || "").trim().slice(0, 80);
+    if (!playerId) {
+      sendJson(res, 400, { error: "playerId is required" });
+      return;
+    }
+
+    const resolvedMatchId = matchIdParam || playerMatchMap.get(playerId);
+    const match = resolvedMatchId ? multiMatches.get(resolvedMatchId) : null;
+    if (match && match.players[playerId]) {
+      match.players[playerId].lastSeen = Date.now();
+      evaluateMatchTimeoutAndStale(match);
+      sendJson(res, 200, {
+        status: match.status === "finished" ? "finished" : "matched",
+        match: serializeMatch(match),
+      });
+      return;
+    }
+
+    const qEntry = multiQueue.find((q) => q.playerId === playerId);
+    if (qEntry) {
+      qEntry.joinedAt = Date.now();
+      sendJson(res, 200, { status: "waiting", queueSize: multiQueue.length });
+      return;
+    }
+
+    sendJson(res, 200, { status: "idle", match: null });
+    return;
+  }
+
+  if (pathname === "/api/multi/state" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const matchId = String(body.matchId || "").trim().slice(0, 80);
+      const playerId = String(body.playerId || "").trim().slice(0, 80);
+      const match = multiMatches.get(matchId);
+      if (!match || !match.players[playerId]) {
+        sendJson(res, 404, { error: "Match not found" });
+        return;
+      }
+
+      const player = match.players[playerId];
+      player.lastSeen = Date.now();
+
+      if (match.status === "active") {
+        const nextLives = Math.max(0, Math.min(MULTI_MAX_LIVES, Math.floor(Number(body.lives) ?? player.lives)));
+        player.lives = Math.min(player.lives, nextLives);
+        player.score = Math.max(player.score, Math.floor(Number(body.score) || 0));
+        player.combo = Math.max(0, Math.floor(Number(body.combo) || 0));
+        player.maxCombo = Math.max(player.maxCombo, Math.floor(Number(body.maxCombo) || 0));
+        player.hits = Math.max(player.hits, Math.floor(Number(body.hits) || 0));
+
+        if (!evaluateMatchTimeoutAndStale(match)) {
+          const opponentId = match.order.find((id) => id !== playerId);
+          const opponent = opponentId ? match.players[opponentId] : null;
+          if (player.lives <= 0) {
+            if (opponent && opponent.lives > 0) {
+              finishMultiMatch(match, opponent.playerId, "knockout");
+            } else {
+              finishMultiMatch(match, null, "double_ko_draw");
+            }
+          } else {
+            broadcastMatch(match, "match_state");
+          }
+        }
+      }
+
+      sendJson(res, 200, { match: serializeMatch(match) });
+    } catch (err) {
+      sendJson(res, 400, { error: err.message || "Bad Request" });
+    }
+    return;
+  }
+
+  if (pathname === "/api/multi/leave" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const playerId = String(body.playerId || "").trim().slice(0, 80);
+      const matchId = String(body.matchId || "").trim().slice(0, 80);
+      if (playerId) removeFromQueue(playerId);
+
+      const resolvedId = matchId || (playerId ? playerMatchMap.get(playerId) : "");
+      const match = resolvedId ? multiMatches.get(resolvedId) : null;
+      if (match && match.status === "active" && match.players[playerId]) {
+        const opponentId = match.order.find((id) => id !== playerId);
+        finishMultiMatch(match, opponentId || null, "opponent_left");
+      } else if (playerId) {
+        playerMatchMap.delete(playerId);
+      }
+
+      sendJson(res, 200, { ok: true });
     } catch (err) {
       sendJson(res, 400, { error: err.message || "Bad Request" });
     }

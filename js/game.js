@@ -23,16 +23,41 @@
     pentagon: { fill: "#ff6161", outline: "#dc3d3d" },
   };
 
-  const LANE_KEY_MAP = {
+  const DEFAULT_LANE_KEYS = ["KeyD", "KeyF", "KeyJ", "KeyK"];
+
+  const ARROW_LANE_FALLBACK = {
     ArrowLeft: 0,
-    KeyD: 0,
     ArrowDown: 1,
-    KeyF: 1,
     ArrowUp: 2,
-    KeyJ: 2,
     ArrowRight: 3,
-    KeyK: 3,
   };
+
+  function formatKeyLabel(code) {
+    if (!code) return "?";
+    if (code.startsWith("Key")) return code.slice(3).toUpperCase();
+    if (code.startsWith("Digit")) return code.slice(5);
+    if (code.startsWith("Numpad")) return `N${code.slice(6)}`;
+    if (code === "Space") return "SPACE";
+    if (code === "ArrowLeft") return "←";
+    if (code === "ArrowDown") return "↓";
+    if (code === "ArrowUp") return "↑";
+    if (code === "ArrowRight") return "→";
+    if (code === "Semicolon") return ";";
+    if (code === "Comma") return ",";
+    if (code === "Period") return ".";
+    if (code === "Slash") return "/";
+    return code.slice(0, 6).toUpperCase();
+  }
+
+  function createSeededRng(seed) {
+    let a = (Number(seed) || 1) >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
 
   // ==================== LIGHTWEIGHT WEB AUDIO SFX ====================
   class SoundEngine {
@@ -266,7 +291,15 @@
 
   // ==================== ENDLESS RHYTHM GAME ENGINE ====================
   class EndlessRhythmGame {
-    constructor({ canvas, bgmAudio = null, judgmentImages = null, onHudUpdate, onBestScore, onGameOver }) {
+    constructor({
+      canvas,
+      bgmAudio = null,
+      judgmentImages = null,
+      keyBindings = null,
+      onHudUpdate,
+      onBestScore,
+      onGameOver,
+    }) {
       this.canvas = canvas;
       this.ctx = canvas.getContext("2d");
       this.onHudUpdate = onHudUpdate;
@@ -277,6 +310,9 @@
       this.bgImage = null;
       this.judgmentAssets = {};
       this.initJudgmentAssets(judgmentImages);
+      this.laneKeys = [...DEFAULT_LANE_KEYS];
+      this.laneKeyMap = {};
+      this.setKeyBindings(keyBindings);
       this.rafId = 0;
       this.running = false;
       this.startPerf = 0;
@@ -298,7 +334,14 @@
       this.combo = 0;
       this.maxCombo = 0;
       this.hits = 0;
+      this.maxLives = MAX_LIVES;
       this.lives = MAX_LIVES;
+      this.isMultiplayer = false;
+      this.maxDurationMs = 0;
+      this.rng = null;
+      this.onStateChange = null;
+      this.onTimeUp = null;
+      this.lastTimeEmitAt = 0;
 
       this.width = 0;
       this.height = 0;
@@ -416,10 +459,41 @@
       };
     }
 
-    start(initialBestScore = 0) {
+    setKeyBindings(keys = null) {
+      const next = [...DEFAULT_LANE_KEYS];
+      if (Array.isArray(keys)) {
+        for (let i = 0; i < 4; i += 1) {
+          if (typeof keys[i] === "string" && keys[i].trim()) {
+            next[i] = keys[i].trim();
+          }
+        }
+      }
+      this.laneKeys = next;
+      const map = {};
+      next.forEach((code, lane) => {
+        map[code] = lane;
+      });
+      Object.entries(ARROW_LANE_FALLBACK).forEach(([arrowCode, lane]) => {
+        if (map[arrowCode] === undefined) {
+          map[arrowCode] = lane;
+        }
+      });
+      this.laneKeyMap = map;
+    }
+
+    random() {
+      return this.rng ? this.rng() : Math.random();
+    }
+
+    start(startConfig = 0) {
       this.stop();
       this.sound.unlock();
       this.sound.startBgm();
+
+      const opts =
+        typeof startConfig === "object" && startConfig !== null
+          ? startConfig
+          : { bestScore: startConfig };
 
       this.notes = [];
       this.bosses = [];
@@ -432,13 +506,21 @@
       this.nonHoldStreak = 0;
       this.lastLane = -1;
 
+      this.isMultiplayer = Boolean(opts.isMultiplayer);
+      this.maxLives = Math.max(1, Number(opts.maxLives) || MAX_LIVES);
+      this.maxDurationMs = Math.max(0, Number(opts.maxDurationMs) || 0);
+      this.rng = Number.isFinite(opts.seed) ? createSeededRng(opts.seed) : null;
+      this.onStateChange = typeof opts.onStateChange === "function" ? opts.onStateChange : null;
+      this.onTimeUp = typeof opts.onTimeUp === "function" ? opts.onTimeUp : null;
+      this.lastTimeEmitAt = 0;
+
       this.score = 0;
-      this.bestScore = Math.max(0, Number(initialBestScore) || 0);
+      this.bestScore = Math.max(0, Number(opts.bestScore) || 0);
       this.isNewBest = false;
       this.combo = 0;
       this.maxCombo = 0;
       this.hits = 0;
-      this.lives = MAX_LIVES;
+      this.lives = this.maxLives;
 
       this.resize();
       window.addEventListener("resize", this.handleResize);
@@ -451,13 +533,17 @@
 
       this.running = true;
       this.startPerf = performance.now();
-      this.emitHud();
+      this.emitHud(0);
 
       const loop = (now) => {
         if (!this.running) return;
         const elapsed = now - this.startPerf;
         this.tick(elapsed);
         if (!this.running) return;
+        if (elapsed - this.lastTimeEmitAt >= 250) {
+          this.lastTimeEmitAt = elapsed;
+          this.emitHud(elapsed, false);
+        }
         this.render(elapsed);
         this.rafId = requestAnimationFrame(loop);
       };
@@ -482,7 +568,7 @@
 
     addScore(points) {
       this.score += points;
-      if (this.score > this.bestScore) {
+      if (!this.isMultiplayer && this.score > this.bestScore) {
         this.bestScore = this.score;
         this.isNewBest = true;
         if (typeof this.onBestScore === "function") {
@@ -491,15 +577,25 @@
       }
     }
 
-    emitHud() {
+    emitHud(elapsedMs = null, notifyState = true) {
+      const elapsed = elapsedMs !== null ? elapsedMs : this.running ? performance.now() - this.startPerf : 0;
+      const remainingMs = this.maxDurationMs > 0 ? Math.max(0, this.maxDurationMs - elapsed) : null;
+      const payload = {
+        score: this.score,
+        bestScore: this.bestScore,
+        combo: this.combo,
+        lives: this.lives,
+        maxLives: this.maxLives,
+        hits: this.hits,
+        maxCombo: this.maxCombo,
+        elapsedMs: elapsed,
+        remainingMs,
+      };
       if (typeof this.onHudUpdate === "function") {
-        this.onHudUpdate({
-          score: this.score,
-          bestScore: this.bestScore,
-          combo: this.combo,
-          lives: this.lives,
-          maxLives: MAX_LIVES,
-        });
+        this.onHudUpdate(payload);
+      }
+      if (notifyState && this.onStateChange) {
+        this.onStateChange(payload);
       }
     }
 
@@ -510,7 +606,7 @@
         this.notesSinceBoss = 0;
         const bossDelay = timings.fallToPauseMs + timings.pauseMs + timings.dashMs + 150;
         const bossStart = elapsed + bossDelay;
-        const requiredTaps = 10 + Math.floor(Math.random() * 8); // 10..17 random
+        const requiredTaps = 10 + Math.floor(this.random() * 8); // 10..17 random
 
         this.bosses.push({
           spawnAt: bossStart,
@@ -526,20 +622,20 @@
         return;
       }
 
-      const isDual = Math.random() < DUAL_NOTE_PROBABILITY;
+      const isDual = this.random() < DUAL_NOTE_PROBABILITY;
       let lanes;
       if (isDual) {
-        const leftLane = Math.floor(Math.random() * 2); // 0 or 1
-        const rightLane = 2 + Math.floor(Math.random() * 2); // 2 or 3
+        const leftLane = Math.floor(this.random() * 2); // 0 or 1
+        const rightLane = 2 + Math.floor(this.random() * 2); // 2 or 3
         lanes = [
           { lane: leftLane, spawnOffsetXFactor: -0.88 },
           { lane: rightLane, spawnOffsetXFactor: 0.88 },
         ];
         this.lastLane = rightLane;
       } else {
-        let lane = Math.floor(Math.random() * 4);
-        if (lane === this.lastLane && Math.random() < 0.65) {
-          lane = (lane + 1 + Math.floor(Math.random() * 3)) % 4;
+        let lane = Math.floor(this.random() * 4);
+        if (lane === this.lastLane && this.random() < 0.65) {
+          lane = (lane + 1 + Math.floor(this.random() * 3)) % 4;
         }
         this.lastLane = lane;
         lanes = [{ lane, spawnOffsetXFactor: 0 }];
@@ -550,12 +646,12 @@
       const alignAt = dashStart + timings.dashMs;
       const isHold =
         this.nonHoldStreak >= MAX_NON_HOLD_STREAK ||
-        Math.random() < HOLD_NOTE_PROBABILITY;
+        this.random() < HOLD_NOTE_PROBABILITY;
       this.nonHoldStreak = isHold ? 0 : this.nonHoldStreak + 1;
       const holdDurationMs = isHold
         ? Math.max(
             380,
-            Math.round((640 + Math.random() * 260) / (1 + 0.45 * timings.intensity))
+            Math.round((640 + this.random() * 260) / (1 + 0.45 * timings.intensity))
           )
         : 0;
       const releaseAt = alignAt + holdDurationMs;
@@ -564,7 +660,7 @@
 
       for (let idx = 0; idx < lanes.length; idx += 1) {
         const { lane, spawnOffsetXFactor } = lanes[idx];
-        const shape = SHAPE_TYPES[Math.floor(Math.random() * SHAPE_TYPES.length)];
+        const shape = SHAPE_TYPES[Math.floor(this.random() * SHAPE_TYPES.length)];
         this.notes.push({
           shape,
           lane,
@@ -675,6 +771,20 @@
     }
 
     tick(elapsed) {
+      if (this.maxDurationMs > 0 && elapsed >= this.maxDurationMs) {
+        this.stop();
+        if (typeof this.onTimeUp === "function") {
+          this.onTimeUp({
+            score: this.score,
+            bestScore: this.bestScore,
+            maxCombo: this.maxCombo,
+            hits: this.hits,
+            lives: this.lives,
+          });
+        }
+        return;
+      }
+
       // Spawn infinite waves
       if (elapsed >= this.nextSpawnAt) {
         this.spawnNextWave(elapsed);
@@ -924,7 +1034,9 @@
             this.hits += 1;
             this.combo += 1;
             if (this.combo > this.maxCombo) this.maxCombo = this.combo;
-            this.lives = Math.min(MAX_LIVES, this.lives + 1);
+            if (!this.isMultiplayer) {
+              this.lives = Math.min(this.maxLives, this.lives + 1);
+            }
             this.addScore(500);
             this.sound.playBossClear();
             this.triggerJudgment("PERFECT", bx, by, elapsed);
@@ -994,7 +1106,7 @@
 
     onKeyDown(event) {
       if (!this.running) return;
-      const lane = LANE_KEY_MAP[event.code];
+      const lane = this.laneKeyMap[event.code];
       if (lane === undefined) return;
       if (event.repeat) return;
       this.heldKeys.add(event.code);
@@ -1029,12 +1141,12 @@
     onKeyUp(event) {
       this.heldKeys.delete(event.code);
       if (!this.running) return;
-      const lane = LANE_KEY_MAP[event.code];
+      const lane = this.laneKeyMap[event.code];
       if (lane === undefined) return;
 
       // Keep holding if another key for the same lane is still pressed
       for (const code of this.heldKeys) {
-        if (LANE_KEY_MAP[code] === lane) return;
+        if (this.laneKeyMap[code] === lane) return;
       }
 
       const elapsed = performance.now() - this.startPerf;
@@ -1101,7 +1213,7 @@
 
         traceBodyPath();
         ctx.strokeStyle =
-          note.state === "holding" && elapsed >= note.releaseAt - note.releaseEarlyWindowMs
+          note.state === "holding" && elapsed >= note.releaseAt - note.releaseEarlyWindowMs * 0.7
             ? "rgba(255, 255, 255, 0.92)"
             : "rgba(255, 255, 255, 0.5)";
         ctx.lineWidth = metrics.shapeRadius * 0.24 * shapeScale;
@@ -1125,7 +1237,7 @@
           0,
           Math.min(1, (elapsed - note.alignAt) / Math.max(1, note.holdDurationMs))
         );
-        const inReleaseWindow = elapsed >= note.releaseAt - note.releaseEarlyWindowMs;
+        const inReleaseWindow = elapsed >= note.releaseAt - note.releaseEarlyWindowMs * 0.7;
 
         ctx.save();
         ctx.beginPath();
@@ -1141,6 +1253,21 @@
         ctx.lineCap = "round";
         ctx.stroke();
         ctx.restore();
+
+        if (inReleaseWindow) {
+          const cuePulse = 1 + 0.06 * Math.sin(elapsed * 0.025);
+          this.drawJudgmentSprite(
+            ctx,
+            "REMOVE",
+            targetX,
+            targetY - metrics.shapeRadius * 1.5,
+            metrics,
+            0.96,
+            cuePulse,
+            "REMOVE!",
+            "#2f5793"
+          );
+        }
       }
 
       drawFilledShape(
@@ -1151,6 +1278,37 @@
         metrics.shapeRadius * shapeScale,
         shapeAlpha
       );
+    }
+
+    drawJudgmentSprite(ctx, type, x, y, metrics, alpha, popScale, fallbackText = "", fallbackColor = "#1f4f8e") {
+      const asset = this.judgmentAssets[type];
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+
+      if (asset && asset.image && asset.loaded && asset.image.naturalWidth > 0) {
+        let drawH = metrics.shapeRadius * 0.8 * asset.scale * popScale;
+        const aspect = asset.image.naturalWidth / Math.max(1, asset.image.naturalHeight);
+        let drawW = drawH * aspect;
+        const maxW = Math.min(metrics.playWidth * 0.34, metrics.w - 20);
+        if (drawW > maxW) {
+          drawW = maxW;
+          drawH = drawW / aspect;
+        }
+        const clampedX = Math.max(drawW / 2 + 8, Math.min(metrics.w - drawW / 2 - 8, x));
+        ctx.drawImage(asset.image, clampedX - drawW / 2, y - drawH / 2, drawW, drawH);
+      } else {
+        const label = fallbackText || (asset && asset.fallbackText) || type;
+        const color = fallbackColor || (asset && asset.color) || "#1f4f8e";
+        ctx.font = `900 ${Math.round(metrics.shapeRadius * 0.52 * popScale)}px "Pretendard", "Noto Sans KR", sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
+        ctx.strokeText(label, x, y);
+        ctx.fillStyle = color;
+        ctx.fillText(label, x, y);
+      }
+      ctx.restore();
     }
 
     render(elapsed) {
@@ -1166,16 +1324,24 @@
         ctx.drawImage(this.bgImage, 0, 0, metrics.w, metrics.h);
       }
 
-      // Subtle 4 FNF target lane markers
+      // Subtle 4 FNF target lane markers + custom key labels
       for (let lane = 0; lane < 4; lane += 1) {
+        const lx = metrics.laneX[lane];
         ctx.save();
         ctx.beginPath();
-        ctx.arc(metrics.laneX[lane], metrics.targetY, metrics.shapeRadius * 0.22, 0, Math.PI * 2);
+        ctx.arc(lx, metrics.targetY, metrics.shapeRadius * 0.22, 0, Math.PI * 2);
         ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
         ctx.fill();
         ctx.lineWidth = 1.5;
         ctx.strokeStyle = "rgba(60, 60, 60, 0.25)";
         ctx.stroke();
+
+        const keyLabel = formatKeyLabel(this.laneKeys[lane]);
+        ctx.font = `800 ${Math.round(Math.max(11, metrics.shapeRadius * 0.36))}px "Pretendard", "Noto Sans KR", sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillStyle = "rgba(26, 48, 82, 0.52)";
+        ctx.fillText(keyLabel, lx, metrics.targetY + metrics.shapeRadius * 1.18);
         ctx.restore();
       }
 
@@ -1366,31 +1532,26 @@
       // Render judgment images or fallback labels (PERFECT, GOOD, MISS, REMOVE)
       for (let i = 0; i < this.feedbacks.length; i += 1) {
         const fb = this.feedbacks[i];
-        const p = Math.max(0, Math.min(1, (elapsed - fb.createdAt) / 480));
+        const p = Math.max(0, Math.min(1, (elapsed - fb.createdAt) / 520));
         const alpha = p > 0.55 ? 1 - (p - 0.55) / 0.45 : 1;
-        const popScale = p < 0.18 ? 0.72 + 0.28 * (p / 0.18) : 1;
-        const fy = fb.y - p * 22;
-        const asset = this.judgmentAssets[fb.type];
-
-        ctx.save();
-        ctx.globalAlpha = Math.max(0, alpha);
-
-        if (asset && asset.image && asset.loaded && asset.image.naturalWidth > 0) {
-          const targetH = metrics.shapeRadius * 1.45 * asset.scale * popScale;
-          const aspect = asset.image.naturalWidth / Math.max(1, asset.image.naturalHeight);
-          const drawW = targetH * aspect;
-          ctx.drawImage(asset.image, fb.x - drawW / 2, fy - targetH / 2, drawW, targetH);
-        } else {
-          ctx.font = `900 ${Math.round(metrics.shapeRadius * 0.54 * popScale)}px "Pretendard", "Noto Sans KR", sans-serif`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.lineWidth = 4;
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.92)";
-          ctx.strokeText(fb.text, fb.x, fy);
-          ctx.fillStyle = fb.color;
-          ctx.fillText(fb.text, fb.x, fy);
-        }
-        ctx.restore();
+        const popScale =
+          p < 0.16
+            ? 0.76 + 0.3 * (p / 0.16)
+            : p < 0.3
+            ? 1.06 - 0.06 * ((p - 0.16) / 0.14)
+            : 1;
+        const fy = fb.y - p * 18;
+        this.drawJudgmentSprite(
+          ctx,
+          fb.type,
+          fb.x,
+          fy,
+          metrics,
+          alpha,
+          popScale,
+          fb.text,
+          fb.color
+        );
       }
 
       ctx.restore();
@@ -1420,6 +1581,8 @@
     DUAL_NOTE_PROBABILITY,
     MAX_SPEED_MULTIPLIER,
     DEFAULT_JUDGMENT_ASSETS,
+    DEFAULT_LANE_KEYS,
+    formatKeyLabel,
     getEndlessTimings,
   };
 })();

@@ -50,17 +50,17 @@
           >
             <span class="hotspot__badge" aria-hidden="true"></span>
           </button>
-
-          <button
-            type="button"
-            class="floating-sound-btn"
-            data-sound-toggle
-            aria-label="배경음악 켜기/끄기"
-            aria-pressed="false"
-          >
-            <span class="sound-toggle-label">BGM ON</span>
-          </button>
         </div>
+
+        <button
+          type="button"
+          class="floating-sound-btn"
+          data-sound-toggle
+          aria-label="배경음악 켜기/끄기"
+          aria-pressed="false"
+        >
+          <span class="sound-toggle-label">BGM ON</span>
+        </button>
       </section>
 
       <!-- ==================== PLAY ENTRY SCREEN (2nd Reference Image) ==================== -->
@@ -101,20 +101,22 @@
           </button>
         </header>
 
-        <div class="play-rank-banner" role="status" aria-live="polite">
-          <span class="play-rank-banner__corner" aria-hidden="true"></span>
-          <span class="play-rank-banner__text" id="play-percentile-text">상위 --%</span>
-          <span class="play-rank-banner__sub" id="play-percentile-sub">Render 순위 확인 중</span>
-        </div>
+        <div class="play-layout">
+          <div class="play-rank-banner" role="status" aria-live="polite">
+            <span class="play-rank-banner__corner" aria-hidden="true"></span>
+            <span class="play-rank-banner__text" id="play-percentile-text">상위 --%</span>
+            <span class="play-rank-banner__sub" id="play-percentile-sub">Render 순위 확인 중</span>
+          </div>
 
-        <button
-          type="button"
-          class="play-start-box"
-          id="play-start-btn"
-          aria-label="여기를 눌러 게임을 시작하십시오"
-        >
-          <span class="play-start-box__label">여기를 눌러 게임을<br />시작하십시오.</span>
-        </button>
+          <button
+            type="button"
+            class="play-start-box"
+            id="play-start-btn"
+            aria-label="여기를 눌러 게임을 시작하십시오"
+          >
+            <span class="play-start-box__label">여기를 눌러 게임을<br />시작하십시오.</span>
+          </button>
+        </div>
       </section>
 
       <!-- ==================== STORE SCREEN ==================== -->
