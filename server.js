@@ -739,12 +739,7 @@ function serveStatic(req, res, pathname) {
     if (err || !stat.isFile()) {
       // Fallback to index.html for unknown page routes (non-asset)
       const fallback = path.join(ROOT_DIR, "index.html");
-      res.writeHead(200, {
-        "Content-Type": "text/html; charset=utf-8",
-        "Cache-Control": "no-store, no-cache, must-revalidate",
-        Pragma: "no-cache",
-        Expires: "0",
-      });
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       fs.createReadStream(fallback).pipe(res);
       return;
     }
@@ -752,19 +747,6 @@ function serveStatic(req, res, pathname) {
     const ext = path.extname(resolved).toLowerCase();
     const contentType = MIME_TYPES[ext] || "application/octet-stream";
     const rangeHeader = req.headers.range;
-    const etag = `"${stat.size}-${Math.floor(stat.mtimeMs)}"`;
-
-    if (ext === ".html") {
-      res.writeHead(200, {
-        "Content-Type": contentType,
-        "Content-Length": stat.size,
-        "Cache-Control": "no-store, no-cache, must-revalidate",
-        Pragma: "no-cache",
-        Expires: "0",
-      });
-      fs.createReadStream(resolved).pipe(res);
-      return;
-    }
 
     if (rangeHeader && ext === ".mp3") {
       const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader);
@@ -777,7 +759,6 @@ function serveStatic(req, res, pathname) {
             "Content-Range": `bytes ${start}-${end}/${stat.size}`,
             "Accept-Ranges": "bytes",
             "Content-Length": end - start + 1,
-            "Cache-Control": "public, max-age=86400",
           });
           fs.createReadStream(resolved, { start, end }).pipe(res);
           return;
@@ -785,21 +766,10 @@ function serveStatic(req, res, pathname) {
       }
     }
 
-    if (ext !== ".mp3" && req.headers["if-none-match"] === etag) {
-      res.writeHead(304, {
-        ETag: etag,
-        "Cache-Control": "no-cache, must-revalidate",
-      });
-      res.end();
-      return;
-    }
-
     res.writeHead(200, {
       "Content-Type": contentType,
       "Content-Length": stat.size,
       "Accept-Ranges": "bytes",
-      ETag: etag,
-      "Cache-Control": ext === ".mp3" ? "public, max-age=86400" : "no-cache, must-revalidate",
     });
     fs.createReadStream(resolved).pipe(res);
   });
