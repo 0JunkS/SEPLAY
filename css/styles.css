@@ -1,13 +1,13 @@
 :root {
   --bg-gradient: linear-gradient(
     180deg,
-    #f6f8fc 0%,
-    #cadef1 25%,
-    #9fc4e6 50%,
-    #a3cabb 75%,
-    #a9d18e 100%
+    #ffe699 0%,
+    #f1da94 25%,
+    #c9b787 50%,
+    #948978 75%,
+    #767171 100%
   );
-  --stage-shadow: 0 24px 60px rgba(28, 52, 84, 0.28);
+  --stage-shadow: 0 24px 60px rgba(28, 26, 22, 0.34);
   --navy-ink: #1a3c70;
   --store-surface: linear-gradient(180deg, rgba(79, 132, 212, 0.94) 0%, rgba(56, 104, 184, 0.96) 100%);
   --store-surface-border: rgba(229, 242, 255, 0.55);
@@ -44,9 +44,9 @@ body {
   align-items: center;
   justify-content: center;
   background:
-    radial-gradient(circle at 25% 20%, rgba(159, 196, 230, 0.22), transparent 55%),
-    radial-gradient(circle at 80% 80%, rgba(169, 209, 142, 0.18), transparent 55%),
-    #141d2b;
+    radial-gradient(circle at 25% 20%, rgba(255, 230, 153, 0.16), transparent 55%),
+    radial-gradient(circle at 80% 80%, rgba(148, 137, 120, 0.18), transparent 55%),
+    #1c1a17;
 }
 
 /* 9:16 portrait stage matching the 576x1024 reference screens */
@@ -204,9 +204,9 @@ body {
   width: 12.33%;
   aspect-ratio: 1;
   border-radius: 50%;
-  border: 1.5px solid rgba(162, 188, 219, 0.9);
+  border: 1.5px solid rgba(176, 158, 108, 0.9);
   background:
-    radial-gradient(circle at 32% 24%, rgba(255, 255, 255, 0.95) 0%, rgba(235, 246, 255, 0.85) 38%, rgba(196, 224, 247, 0.92) 100%);
+    radial-gradient(circle at 32% 24%, rgba(255, 253, 240, 0.95) 0%, rgba(247, 236, 186, 0.88) 40%, rgba(226, 206, 146, 0.92) 100%);
   color: #1f4f8e;
   display: inline-flex;
   align-items: center;
@@ -215,9 +215,9 @@ body {
   cursor: pointer;
   pointer-events: auto;
   box-shadow:
-    inset 0 3px 6px rgba(255, 255, 255, 0.95),
-    inset 0 -3px 6px rgba(122, 166, 214, 0.45),
-    0 5px 14px rgba(31, 79, 142, 0.2);
+    inset 0 3px 6px rgba(255, 255, 255, 0.92),
+    inset 0 -3px 6px rgba(178, 158, 102, 0.45),
+    0 5px 14px rgba(58, 48, 28, 0.22);
   transition:
     transform var(--transition-fast),
     box-shadow var(--transition-fast),
@@ -229,8 +229,8 @@ body {
   transform: translateY(-1px) scale(1.04);
   box-shadow:
     inset 0 3px 6px rgba(255, 255, 255, 1),
-    inset 0 -3px 6px rgba(122, 166, 214, 0.55),
-    0 8px 18px rgba(31, 79, 142, 0.28);
+    inset 0 -3px 6px rgba(178, 158, 102, 0.55),
+    0 8px 18px rgba(58, 48, 28, 0.28);
   outline: none;
 }
 
@@ -403,10 +403,131 @@ body {
   color: #466188;
 }
 
+/* ==================== GLOBAL FLOATING SOUND TOGGLE ==================== */
+.floating-sound-btn {
+  position: absolute;
+  top: 2.2%;
+  right: 4.5%;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.78);
+  background: rgba(242, 248, 255, 0.82);
+  backdrop-filter: blur(6px);
+  color: #1f4f8e;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  pointer-events: auto;
+  z-index: 6;
+  box-shadow: 0 4px 12px rgba(26, 60, 112, 0.14);
+  transition: transform var(--transition-fast), background-color var(--transition-fast);
+}
+
+.floating-sound-btn:hover,
+.floating-sound-btn:focus-visible {
+  background: rgba(255, 255, 255, 0.95);
+  outline: none;
+}
+
+.floating-sound-btn:active {
+  transform: scale(0.94);
+}
+
+/* ==================== PLAY ENTRY SCREEN (2nd Reference Image) ==================== */
+.play-rank-banner {
+  position: absolute;
+  left: 17.36%;
+  top: 6.2%;
+  width: 62.15%;
+  height: 14.8%;
+  background: #c9c9c9;
+  clip-path: polygon(0 0, 91% 0, 100% 50%, 91% 100%, 0 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 9% 0 4%;
+  filter: drop-shadow(0 6px 14px rgba(26, 48, 82, 0.14));
+}
+
+.play-rank-banner__corner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 19%;
+  height: 24%;
+  border-top: 7px solid #757575;
+  border-left: 7px solid #757575;
+  pointer-events: none;
+}
+
+.play-rank-banner__text {
+  font-size: clamp(1.3rem, 3.8vh, 2rem);
+  font-weight: 900;
+  color: #0b0b0b;
+  letter-spacing: 0.02em;
+  line-height: 1.15;
+}
+
+.play-rank-banner__sub {
+  font-size: clamp(0.68rem, 1.4vh, 0.82rem);
+  font-weight: 700;
+  color: #464646;
+}
+
+.play-start-box {
+  position: absolute;
+  left: 5.21%;
+  top: 24.8%;
+  width: 89.58%;
+  height: 63.57%;
+  border-radius: clamp(28px, 8%, 48px);
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  background: #c5e0b4;
+  color: #0b0b0b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  cursor: pointer;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.5),
+    0 18px 36px rgba(48, 86, 42, 0.16);
+  transition:
+    transform var(--transition-fast),
+    filter var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.play-start-box:hover,
+.play-start-box:focus-visible {
+  filter: brightness(1.03);
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.65),
+    0 22px 42px rgba(48, 86, 42, 0.22);
+  outline: none;
+}
+
+.play-start-box:active {
+  transform: scale(0.985);
+}
+
+.play-start-box__label {
+  font-size: clamp(1.35rem, 3.6vh, 1.95rem);
+  font-weight: 900;
+  line-height: 1.38;
+  letter-spacing: -0.01em;
+}
+
 /* ==================== FULLSCREEN ENDLESS RHYTHM GAME SCREEN ==================== */
 .screen--game {
-  background: #ffffff;
-  background-image: var(--game-bg-image, none);
+  background: #c3bcb2;
+  background-image: var(--game-bg-image, url("../assets/game-bg.jpg"));
   background-size: cover;
   background-position: center;
   touch-action: none;

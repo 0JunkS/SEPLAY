@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="seplay-api-base" content="" />
   <title>SE PLAY</title>
   <link rel="stylesheet" href="./css/styles.css" />
 </head>
@@ -49,7 +50,71 @@
           >
             <span class="hotspot__badge" aria-hidden="true"></span>
           </button>
+
+          <button
+            type="button"
+            class="floating-sound-btn"
+            data-sound-toggle
+            aria-label="배경음악 켜기/끄기"
+            aria-pressed="false"
+          >
+            <span class="sound-toggle-label">BGM ON</span>
+          </button>
         </div>
+      </section>
+
+      <!-- ==================== PLAY ENTRY SCREEN (2nd Reference Image) ==================== -->
+      <section
+        class="screen"
+        id="screen-play"
+        data-screen="play"
+        aria-label="게임 시작 대기 화면"
+        hidden
+      >
+        <header class="subscreen-topbar">
+          <button
+            type="button"
+            class="back-btn"
+            data-action="back"
+            aria-label="메인 화면으로 돌아가기"
+          >
+            <svg viewBox="0 0 24 24" class="back-btn__icon" aria-hidden="true">
+              <path
+                d="M19 12H6M11 6l-6 6 6 6"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            class="floating-sound-btn"
+            data-sound-toggle
+            aria-label="배경음악 켜기/끄기"
+            aria-pressed="false"
+          >
+            <span class="sound-toggle-label">BGM ON</span>
+          </button>
+        </header>
+
+        <div class="play-rank-banner" role="status" aria-live="polite">
+          <span class="play-rank-banner__corner" aria-hidden="true"></span>
+          <span class="play-rank-banner__text" id="play-percentile-text">상위 --%</span>
+          <span class="play-rank-banner__sub" id="play-percentile-sub">Render 순위 확인 중</span>
+        </div>
+
+        <button
+          type="button"
+          class="play-start-box"
+          id="play-start-btn"
+          aria-label="여기를 눌러 게임을 시작하십시오"
+        >
+          <span class="play-start-box__label">여기를 눌러 게임을<br />시작하십시오.</span>
+        </button>
       </section>
 
       <!-- ==================== STORE SCREEN ==================== -->
@@ -145,10 +210,11 @@
             type="button"
             class="game-sound-btn"
             id="game-sound-btn"
+            data-sound-toggle
             aria-label="사운드 켜기/끄기"
             aria-pressed="false"
           >
-            <span id="game-sound-label">SOUND ON</span>
+            <span id="game-sound-label" class="sound-toggle-label">SOUND ON</span>
           </button>
         </div>
 
@@ -172,7 +238,7 @@
                 다시 하기
               </button>
               <button type="button" class="result-btn result-btn--primary" id="game-home-btn">
-                메인으로
+                대기 화면으로
               </button>
             </div>
           </div>

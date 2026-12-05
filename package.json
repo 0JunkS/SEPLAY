@@ -1,0 +1,13 @@
+{
+  "name": "seplay",
+  "version": "1.0.0",
+  "description": "SE PLAY endless rhythm game web app and Render score/percentile API",
+  "main": "server.js",
+  "scripts": {
+    "build": "node --check server.js",
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

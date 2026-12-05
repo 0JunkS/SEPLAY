@@ -1,8 +1,31 @@
 (() => {
-  const VALID_SCREENS = new Set(["main", "store", "login", "game"]);
+  const VALID_SCREENS = new Set(["main", "store", "play", "login", "game"]);
   const DEFAULT_STORE_SLOTS = 6;
   const TRANSITION_MS = 240;
   const BEST_SCORE_KEY = "seplay_best_score_v1";
+  const PLAYER_ID_KEY = "seplay_player_id_v1";
+  const DEFAULT_RENDER_URL = "https://seplay.onrender.com";
+
+  function resolveApiBase() {
+    if (typeof window.SEPLAY_API_BASE === "string" && window.SEPLAY_API_BASE.trim()) {
+      return window.SEPLAY_API_BASE.trim().replace(/\/+$/, "");
+    }
+    const metaEl =
+      typeof document.querySelector === "function"
+        ? document.querySelector('meta[name="seplay-api-base"]')
+        : null;
+    const metaVal = metaEl && typeof metaEl.getAttribute === "function"
+      ? (metaEl.getAttribute("content") || "").trim()
+      : "";
+    if (metaVal) {
+      return metaVal.replace(/\/+$/, "");
+    }
+    return window.location.protocol === "http:" || window.location.protocol === "https:"
+      ? window.location.origin
+      : DEFAULT_RENDER_URL;
+  }
+
+  const RENDER_API_BASE = resolveApiBase();
 
   const appStage = document.getElementById("app-stage");
   const screenElements = new Map();
@@ -13,14 +36,18 @@
   const storeGrid = document.getElementById("store-items-grid");
   const bgmAudio = document.getElementById("bgm-audio");
 
+  const playPercentileText = document.getElementById("play-percentile-text");
+  const playPercentileSub = document.getElementById("play-percentile-sub");
+  const playStartBtn = document.getElementById("play-start-btn");
+
   const gameCanvas = document.getElementById("game-canvas");
   const gameHudScore = document.getElementById("game-hud-score");
   const gameHudBest = document.getElementById("game-hud-best");
   const gameHudCombo = document.getElementById("game-hud-combo");
   const gameHudLives = document.getElementById("game-hud-lives");
   const gameExitBtn = document.getElementById("game-exit-btn");
-  const gameSoundBtn = document.getElementById("game-sound-btn");
-  const gameSoundLabel = document.getElementById("game-sound-label");
+
+  const soundToggleButtons = Array.from(document.querySelectorAll("[data-sound-toggle]"));
 
   const gameResultOverlay = document.getElementById("game-result-overlay");
   const gameResultNewBest = document.getElementById("game-result-newbest");
@@ -36,7 +63,20 @@
   let pendingGameStart = false;
   let soundEnabled = true;
 
-  // ==================== HIGH SCORE PERSISTENCE ====================
+  // ==================== PLAYER ID & HIGH SCORE PERSISTENCE ====================
+  function getOrCreatePlayerId() {
+    try {
+      let existing = window.localStorage.getItem(PLAYER_ID_KEY);
+      if (existing) return existing;
+      const rand = Math.random().toString(36).slice(2, 10);
+      existing = `seplay_${Date.now().toString(36)}_${rand}`;
+      window.localStorage.setItem(PLAYER_ID_KEY, existing);
+      return existing;
+    } catch (_err) {
+      return `seplay_guest_${Math.random().toString(36).slice(2, 8)}`;
+    }
+  }
+
   function loadBestScore() {
     try {
       const raw = window.localStorage.getItem(BEST_SCORE_KEY);
@@ -55,11 +95,155 @@
     }
   }
 
+  const playerId = getOrCreatePlayerId();
   let bestScore = loadBestScore();
 
   function formatLives(lives, maxLives) {
     const safeLives = Math.max(0, Math.min(maxLives, lives));
     return "♥".repeat(safeLives) + "♡".repeat(Math.max(0, maxLives - safeLives));
+  }
+
+  function formatPercentileValue(percentile) {
+    if (!Number.isFinite(percentile)) return "--";
+    if (percentile >= 10 || Number.isInteger(percentile)) {
+      return String(Math.round(percentile));
+    }
+    return percentile.toFixed(1).replace(/\.0$/, "");
+  }
+
+  // ==================== GLOBAL BGM & SOUND TOGGLE ====================
+  function updateSoundButtons() {
+    soundToggleButtons.forEach((btn) => {
+      btn.setAttribute("aria-pressed", soundEnabled ? "false" : "true");
+      const labelEl = btn.querySelector(".sound-toggle-label");
+      if (labelEl) {
+        const isGameBtn = btn.id === "game-sound-btn";
+        labelEl.textContent = isGameBtn
+          ? soundEnabled
+            ? "SOUND ON"
+            : "SOUND OFF"
+          : soundEnabled
+          ? "BGM ON"
+          : "BGM OFF";
+      }
+    });
+  }
+
+  function ensureBgmPlaying() {
+    if (!bgmAudio) return;
+    bgmAudio.loop = true;
+    bgmAudio.volume = 0.72;
+    bgmAudio.muted = !soundEnabled;
+    if (!bgmAudio.paused) return;
+    try {
+      const playPromise = bgmAudio.play();
+      if (playPromise && typeof playPromise.catch === "function") {
+        playPromise.catch(() => {});
+      }
+    } catch (_err) {
+      // Browser autoplay restriction until first interaction
+    }
+  }
+
+  function toggleSound() {
+    soundEnabled = !soundEnabled;
+    if (bgmAudio) {
+      bgmAudio.muted = !soundEnabled;
+      if (soundEnabled) ensureBgmPlaying();
+    }
+    if (gameEngine) {
+      gameEngine.sound.setEnabled(soundEnabled);
+    }
+    updateSoundButtons();
+  }
+
+  function unlockBgmOnFirstGesture() {
+    const handler = () => {
+      ensureBgmPlaying();
+      if (bgmAudio && !bgmAudio.paused) {
+        window.removeEventListener("pointerdown", handler);
+        window.removeEventListener("keydown", handler);
+      }
+    };
+    window.addEventListener("pointerdown", handler, { passive: true });
+    window.addEventListener("keydown", handler, { passive: true });
+  }
+
+  // ==================== RENDER SERVER API CLIENT ====================
+  async function fetchJsonSafely(url, options = {}) {
+    if (typeof window.fetch !== "function") return null;
+    const res = await window.fetch(url, options);
+    const contentType = res.headers && res.headers.get ? res.headers.get("content-type") || "" : "";
+    if (!res.ok || !contentType.includes("application/json")) {
+      return null;
+    }
+    return res.json();
+  }
+
+  function renderRankDisplay(stats) {
+    if (!playPercentileText || !playPercentileSub) return;
+
+    if (!stats) {
+      playPercentileText.textContent = "상위 --%";
+      playPercentileSub.textContent =
+        bestScore > 0
+          ? `최고 ${bestScore.toLocaleString()}점 · Render 서버 연결 대기`
+          : "기록 없음 · 첫 게임을 시작해 보세요";
+      return;
+    }
+
+    const displayBest = Math.max(bestScore, Number(stats.bestScore) || 0);
+    if (displayBest > bestScore) {
+      bestScore = displayBest;
+      saveBestScore(bestScore);
+    }
+
+    if (stats.hasScore && stats.percentile !== null) {
+      playPercentileText.textContent = `상위 ${formatPercentileValue(stats.percentile)}%`;
+      playPercentileSub.textContent = `최고 ${displayBest.toLocaleString()}점 · ${stats.rank}/${stats.totalPlayers}위`;
+    } else {
+      playPercentileText.textContent = "상위 --%";
+      playPercentileSub.textContent =
+        stats.totalPlayers > 0
+          ? `기록 없음 · 전체 ${stats.totalPlayers}명 참여 중`
+          : "기록 없음 · 첫 기록을 남겨보세요";
+    }
+  }
+
+  async function refreshPlayRank() {
+    if (playPercentileSub) {
+      playPercentileSub.textContent = "Render 순위 불러오는 중...";
+    }
+    try {
+      const qs = `playerId=${encodeURIComponent(playerId)}&score=${encodeURIComponent(bestScore)}`;
+      const stats = await fetchJsonSafely(`${RENDER_API_BASE}/api/percentile?${qs}`, {
+        cache: "no-store",
+      });
+      renderRankDisplay(stats);
+    } catch (_err) {
+      renderRankDisplay(null);
+    }
+  }
+
+  async function submitScoreToRender(score, maxCombo = 0) {
+    if (!Number.isFinite(score) || score <= 0) return null;
+    try {
+      const stats = await fetchJsonSafely(`${RENDER_API_BASE}/api/scores`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          playerId,
+          score: Math.floor(score),
+          maxCombo: Math.floor(maxCombo || 0),
+        }),
+      });
+      if (stats) {
+        renderRankDisplay(stats);
+      }
+      return stats;
+    } catch (_err) {
+      return null;
+    }
   }
 
   // ==================== STORE EMPTY SLOTS ====================
@@ -131,12 +315,15 @@
               gameResultMeta.textContent = `적중 ${hits}개 · 최대 ${maxCombo} 연속타`;
             }
             if (gameResultOverlay) gameResultOverlay.hidden = false;
+
+            submitScoreToRender(Math.max(score, bestScore), maxCombo);
           },
         })
       : null;
 
   function startEndlessGame() {
     if (!gameEngine) return;
+    ensureBgmPlaying();
     pendingGameStart = true;
     if (gameResultOverlay) gameResultOverlay.hidden = true;
     showScreen("game");
@@ -144,10 +331,11 @@
     gameEngine.start(bestScore);
   }
 
-  function exitGameToMain() {
+  function exitGameToPlay() {
     if (gameEngine) gameEngine.stop();
     if (gameResultOverlay) gameResultOverlay.hidden = true;
-    showScreen("main");
+    showScreen("play");
+    refreshPlayRank();
   }
 
   // ==================== NAVIGATION ROUTER ====================
@@ -155,7 +343,7 @@
     const requested = VALID_SCREENS.has(target) ? target : "main";
     const nextName =
       requested === "game" && !pendingGameStart && !(gameEngine && gameEngine.running)
-        ? "main"
+        ? "play"
         : requested;
 
     if (nextName === currentScreen) {
@@ -202,6 +390,10 @@
     const previousScreen = currentScreen;
     currentScreen = nextName;
 
+    if (nextName === "play") {
+      refreshPlayRank();
+    }
+
     if (updateHash) {
       const nextHash = `#${nextName}`;
       if (window.location.hash !== nextHash) {
@@ -221,7 +413,7 @@
   function goBack() {
     if (currentScreen === "main") return;
     if (currentScreen === "game") {
-      exitGameToMain();
+      exitGameToPlay();
       return;
     }
     showScreen("main");
@@ -230,12 +422,8 @@
   // ==================== EVENT LISTENERS ====================
   document.querySelectorAll(".hotspot[data-target]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const target = btn.dataset.target;
-      if (target === "play" || target === "game") {
-        startEndlessGame();
-        return;
-      }
-      showScreen(target);
+      ensureBgmPlaying();
+      showScreen(btn.dataset.target);
     });
   });
 
@@ -243,8 +431,12 @@
     btn.addEventListener("click", goBack);
   });
 
+  if (playStartBtn) {
+    playStartBtn.addEventListener("click", startEndlessGame);
+  }
+
   if (gameExitBtn) {
-    gameExitBtn.addEventListener("click", exitGameToMain);
+    gameExitBtn.addEventListener("click", exitGameToPlay);
   }
 
   if (gameRetryBtn) {
@@ -252,19 +444,12 @@
   }
 
   if (gameHomeBtn) {
-    gameHomeBtn.addEventListener("click", exitGameToMain);
+    gameHomeBtn.addEventListener("click", exitGameToPlay);
   }
 
-  if (gameSoundBtn) {
-    gameSoundBtn.addEventListener("click", () => {
-      soundEnabled = !soundEnabled;
-      if (gameEngine) gameEngine.sound.setEnabled(soundEnabled);
-      gameSoundBtn.setAttribute("aria-pressed", soundEnabled ? "false" : "true");
-      if (gameSoundLabel) {
-        gameSoundLabel.textContent = soundEnabled ? "SOUND ON" : "SOUND OFF";
-      }
-    });
-  }
+  soundToggleButtons.forEach((btn) => {
+    btn.addEventListener("click", toggleSound);
+  });
 
   window.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && currentScreen !== "main") {
@@ -274,25 +459,27 @@
 
   window.addEventListener("popstate", () => {
     const hashTarget = window.location.hash.replace(/^#/, "");
-    const safeTarget = hashTarget === "game" || hashTarget === "play" ? "main" : hashTarget;
+    const safeTarget = hashTarget === "game" ? "play" : hashTarget;
     showScreen(VALID_SCREENS.has(safeTarget) ? safeTarget : "main", {
       updateHash: false,
     });
   });
 
-  // ==================== INIT (Always start at initial main screen) ====================
+  // ==================== INIT (Always start at initial main screen + BGM) ====================
   renderEmptySlots(DEFAULT_STORE_SLOTS);
+  updateSoundButtons();
+  ensureBgmPlaying();
+  unlockBgmOnFirstGesture();
   history.replaceState({ screen: "main" }, "", "#main");
+
+  // Sync any existing local best score to Render on startup if > 0
+  if (bestScore > 0) {
+    submitScoreToRender(bestScore, 0);
+  }
 
   // Public integration API
   window.SEPlay = {
-    navigate: (screenName) => {
-      if (screenName === "play" || screenName === "game") {
-        startEndlessGame();
-        return;
-      }
-      showScreen(screenName);
-    },
+    navigate: (screenName) => showScreen(screenName),
     goBack,
     getCurrentScreen: () => currentScreen,
     onScreenChange: (callback) => {
@@ -304,9 +491,15 @@
       renderEmptySlots,
       getGridElement: () => storeGrid,
     },
+    rank: {
+      refresh: refreshPlayRank,
+      submitScore: submitScoreToRender,
+      getPlayerId: () => playerId,
+      getApiBase: () => RENDER_API_BASE,
+    },
     game: {
       start: startEndlessGame,
-      exitToMain: exitGameToMain,
+      exitToPlay: exitGameToPlay,
       setBackgroundImage: (url) => {
         const gameScreen = screenElements.get("game");
         if (gameScreen) {

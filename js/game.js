@@ -47,12 +47,12 @@
       this.bgmAudio.loop = true;
       this.bgmAudio.volume = 0.72;
       this.bgmAudio.muted = !this.enabled;
+      if (!this.bgmAudio.paused) return;
       try {
-        this.bgmAudio.currentTime = 0;
         const p = this.bgmAudio.play();
         if (p && typeof p.catch === "function") p.catch(() => {});
       } catch (_err) {
-        // Ignore autoplay restrictions if triggered non-interactively
+        // Ignore autoplay restrictions before first user gesture
       }
     }
 
@@ -361,7 +361,6 @@
 
     stop() {
       this.running = false;
-      this.sound.stopBgm();
       if (this.rafId) {
         cancelAnimationFrame(this.rafId);
         this.rafId = 0;
@@ -673,12 +672,10 @@
       ctx.save();
       ctx.scale(this.dpr, this.dpr);
 
-      // White background (or custom image if provided later)
+      // Transparent canvas over CSS game-bg.jpg (or custom bgImage if set)
+      ctx.clearRect(0, 0, metrics.w, metrics.h);
       if (this.bgImage) {
         ctx.drawImage(this.bgImage, 0, 0, metrics.w, metrics.h);
-      } else {
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, metrics.w, metrics.h);
       }
 
       // Subtle 4 FNF target lane markers
@@ -686,8 +683,11 @@
         ctx.save();
         ctx.beginPath();
         ctx.arc(metrics.laneX[lane], metrics.targetY, metrics.shapeRadius * 0.22, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(180, 198, 222, 0.28)";
+        ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
         ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "rgba(60, 60, 60, 0.25)";
+        ctx.stroke();
         ctx.restore();
       }
 
@@ -845,7 +845,10 @@
         ctx.font = `900 ${Math.round(metrics.bossRadius * 0.38)}px "Pretendard", "Noto Sans KR", sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillStyle = "#334d73";
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.82)";
+        ctx.strokeText(String(remainingTaps), bx, by + metrics.bossRadius * 1.62);
+        ctx.fillStyle = "#26344a";
         ctx.fillText(String(remainingTaps), bx, by + metrics.bossRadius * 1.62);
         ctx.restore();
       }
