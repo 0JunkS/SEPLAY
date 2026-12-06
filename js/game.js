@@ -1073,17 +1073,16 @@
               const inReleaseGrace =
                 note.holdInput.type === "key" &&
                 this.heldKeys.size === 0 &&
-                elapsed >= note.releaseAt - note.releaseEarlyWindowMs * 0.85;
+                elapsed >= note.releaseAt - note.releaseEarlyWindowMs;
               if (inReleaseGrace) {
                 this.releaseHoldNote(note, elapsed);
                 if (!this.running) return;
                 continue;
               }
-              if (elapsed - (note.holdInput.lastValidAt || note.holdStartAt) > 185) {
-                note.state = "missed";
-                note.holdMissedAt = elapsed;
-                note.outlineFadeStart = elapsed;
+              const graceLimit = note.holdInput.type === "key" && this.heldKeys.size === 0 ? 130 : 185;
+              if (elapsed - (note.holdInput.lastValidAt || note.holdStartAt) > graceLimit) {
                 note.holdInput = null;
+                this.removeNote(note);
                 this.triggerJudgment(
                   "MISS",
                   cursorX,
@@ -1110,10 +1109,8 @@
             });
           }
           if (elapsed > note.releaseAt + note.releaseLateWindowMs * 0.78) {
-            note.state = "missed";
-            note.holdMissedAt = elapsed;
-            note.outlineFadeStart = elapsed;
             note.holdInput = null;
+            this.removeNote(note);
             this.triggerJudgment(
               "MISS",
               cursorX,
@@ -1335,6 +1332,13 @@
       return true;
     }
 
+    removeNote(note) {
+      const idx = this.notes.indexOf(note);
+      if (idx !== -1) {
+        this.notes.splice(idx, 1);
+      }
+    }
+
     releaseHoldNote(note, elapsed) {
       if (!note || note.state !== "holding") return;
       const metrics = this.getLayoutMetrics();
@@ -1352,6 +1356,7 @@
         note.state = "missed";
         note.holdMissedAt = elapsed;
         note.outlineFadeStart = elapsed;
+        this.removeNote(note);
         this.triggerJudgment("MISS", targetX, feedbackY, elapsed);
         this.applyMiss();
         return;
@@ -1361,10 +1366,7 @@
 
       note.state = "fading_hit";
       note.fadeStart = elapsed;
-      const idx = this.notes.indexOf(note);
-      if (idx !== -1) {
-        this.notes.splice(idx, 1);
-      }
+      this.removeNote(note);
       this.hits += 1;
       this.combo += 1;
       if (this.combo > this.maxCombo) this.maxCombo = this.combo;
@@ -1484,7 +1486,7 @@
       this.activePointers.delete(event.pointerId);
       if (!this.running) return;
       const elapsed = performance.now() - this.startPerf;
-      for (let i = 0; i < this.notes.length; i += 1) {
+      for (let i = this.notes.length - 1; i >= 0; i -= 1) {
         const note = this.notes[i];
         if (
           note.state === "holding" &&
@@ -1560,7 +1562,7 @@
       }
 
       const elapsed = performance.now() - this.startPerf;
-      for (let i = 0; i < this.notes.length; i += 1) {
+      for (let i = this.notes.length - 1; i >= 0; i -= 1) {
         const note = this.notes[i];
         if (note.state !== "holding" || !note.holdInput || note.holdInput.type !== "key") {
           continue;
@@ -1568,11 +1570,16 @@
         if (note.holdKind === "curved" || note.holdKind === "twocurve") {
           const progress = this.getNoteProgress(note, elapsed);
           const expectedLane = this.getNoteLaneFloat(note, progress);
+          const inEarlyOrLateRelease = elapsed >= note.releaseAt - note.releaseEarlyWindowMs;
+          if (inEarlyOrLateRelease && lane === note.endLane) {
+            this.releaseHoldNote(note, elapsed);
+            continue;
+          }
           if (this.isKeyTrackingCurve(note, expectedLane, progress)) {
             note.holdInput.lastValidAt = elapsed;
             continue;
           }
-          if (elapsed >= note.releaseAt - note.releaseEarlyWindowMs * 0.85) {
+          if (inEarlyOrLateRelease) {
             this.releaseHoldNote(note, elapsed);
           }
           continue;
@@ -1588,7 +1595,7 @@
       this.activePointers.clear();
       if (!this.running) return;
       const elapsed = performance.now() - this.startPerf;
-      for (let i = 0; i < this.notes.length; i += 1) {
+      for (let i = this.notes.length - 1; i >= 0; i -= 1) {
         if (this.notes[i].state === "holding") {
           this.releaseHoldNote(this.notes[i], elapsed);
         }

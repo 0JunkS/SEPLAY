@@ -49,11 +49,11 @@
     { key: "se", name: "SE", minRp: 2200, image: "./assets/tier-se.png" },
   ];
   const LOCAL_AI_PROFILES = {
-    bronze: { label: "브론즈 AI", missRate: 0.125, perfectRate: 0.32 },
-    silver: { label: "실버 AI", missRate: 0.072, perfectRate: 0.48 },
-    gold: { label: "골드 AI", missRate: 0.038, perfectRate: 0.64 },
-    diamond: { label: "다이아 AI", missRate: 0.017, perfectRate: 0.78 },
-    se: { label: "SE AI", missRate: 0.0065, perfectRate: 0.9 },
+    bronze: { label: "브론즈 AI", missRate: 0.24, perfectRate: 0.2 },
+    silver: { label: "실버 AI", missRate: 0.17, perfectRate: 0.32 },
+    gold: { label: "골드 AI", missRate: 0.115, perfectRate: 0.45 },
+    diamond: { label: "다이아 AI", missRate: 0.075, perfectRate: 0.58 },
+    se: { label: "SE AI", missRate: 0.05, perfectRate: 0.72 },
   };
   const DEFAULT_LANE_KEYS =
     (window.SEPlayGameEngine && window.SEPlayGameEngine.DEFAULT_LANE_KEYS) || [
@@ -246,6 +246,7 @@
     } else if (currentScreen === "play") {
       refreshPlayRank();
     }
+    refreshRankedProfile();
     refreshEconomyProfile();
   }
 
@@ -824,35 +825,89 @@
     rankedProfile: null,
   };
 
+  function normalizeRankedProfile(rec) {
+    if (!rec || typeof rec !== "object") {
+      return {
+        playerId,
+        placementPlayed: 0,
+        placementRequired: 5,
+        placementWins: 0,
+        placementLosses: 0,
+        placementDraws: 0,
+        placementPoints: 0,
+        tier: null,
+        tierName: "배치고사",
+        tierImage: "",
+        rp: 0,
+        wins: 0,
+        losses: 0,
+        draws: 0,
+      };
+    }
+    const copy = { ...rec };
+    copy.placementPlayed = Math.max(0, Math.min(5, Number(copy.placementPlayed) || 0));
+    copy.placementRequired = 5;
+    copy.wins = Math.max(0, Number(copy.wins) || 0);
+    copy.losses = Math.max(0, Number(copy.losses) || 0);
+    copy.draws = Math.max(0, Number(copy.draws) || 0);
+    copy.rp = Math.max(0, Number(copy.rp) || 0);
+    if (copy.placementPlayed >= 5 && !copy.tier) {
+      let matched = LOCAL_TIERS[0];
+      for (const t of LOCAL_TIERS) {
+        if (copy.rp >= t.minRp) matched = t;
+      }
+      copy.tier = matched.key;
+    }
+    const tInfo = copy.tier ? LOCAL_TIERS.find((t) => t.key === copy.tier) : null;
+    if (tInfo) {
+      copy.placementPlayed = 5;
+      copy.tier = tInfo.key;
+      copy.tierName = tInfo.name;
+      copy.tierImage = tInfo.image;
+    } else {
+      copy.tier = null;
+      copy.tierName = "배치고사";
+      copy.tierImage = "";
+    }
+    return copy;
+  }
+
+  function mergeRankedProfiles(localRaw, serverRaw) {
+    const localRec = normalizeRankedProfile(localRaw);
+    const serverRec = serverRaw ? normalizeRankedProfile(serverRaw) : null;
+    if (!serverRec) return localRec;
+
+    const localPlaced = Boolean(localRec.tier) || localRec.placementPlayed >= 5;
+    const serverPlaced = Boolean(serverRec.tier) || serverRec.placementPlayed >= 5;
+    if (localPlaced && !serverPlaced) return localRec;
+    if (serverPlaced && !localPlaced) return serverRec;
+
+    if (!localPlaced && !serverPlaced) {
+      return serverRec.placementPlayed >= localRec.placementPlayed ? serverRec : localRec;
+    }
+
+    const localGames = localRec.wins + localRec.draws + localRec.losses;
+    const serverGames = serverRec.wins + serverRec.draws + serverRec.losses;
+    return serverGames >= localGames ? serverRec : localRec;
+  }
+
   function getLocalRankedProfile() {
     try {
       const raw = window.localStorage.getItem(LOCAL_RANKED_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object") return parsed;
+        if (parsed && typeof parsed === "object") {
+          return normalizeRankedProfile(parsed);
+        }
       }
     } catch (_err) {}
-    return {
-      playerId,
-      placementPlayed: 0,
-      placementRequired: 5,
-      placementWins: 0,
-      placementLosses: 0,
-      placementDraws: 0,
-      placementPoints: 0,
-      tier: null,
-      tierName: "배치고사",
-      tierImage: "",
-      rp: 0,
-      wins: 0,
-      losses: 0,
-      draws: 0,
-    };
+    return normalizeRankedProfile(null);
   }
 
   function saveLocalRankedProfile(profile) {
     try {
-      window.localStorage.setItem(LOCAL_RANKED_KEY, JSON.stringify(profile));
+      const clean = normalizeRankedProfile(profile);
+      window.localStorage.setItem(LOCAL_RANKED_KEY, JSON.stringify(clean));
     } catch (_err) {}
   }
 
@@ -870,7 +925,7 @@
     else if (isDraw) rec.draws += 1;
     else rec.losses += 1;
 
-    if (rec.placementPlayed < 5) {
+    if (rec.placementPlayed < 5 && !rec.tier) {
       rec.placementPlayed += 1;
       if (isWin) rec.placementWins += 1;
       else if (isDraw) rec.placementDraws += 1;
@@ -1051,10 +1106,13 @@
         { cache: "no-store" }
       );
       if (profile) {
-        multiState.rankedProfile = profile;
+        const merged = mergeRankedProfiles(getLocalRankedProfile(), profile);
+        multiState.rankedProfile = merged;
+        saveLocalRankedProfile(merged);
         if (currentScreen === "multi") {
-          renderTierPill(profile, multiQueueType);
+          renderTierPill(merged, multiQueueType);
         }
+        return merged;
       }
       return profile;
     } catch (_err) {
@@ -1306,8 +1364,9 @@
     const rankedUpdate = match.rankedUpdates && match.rankedUpdates[playerId];
     if (gameResultTierBox) {
       if (match.queueType === "ranked" && rankedUpdate && rankedUpdate.after) {
-        const after = rankedUpdate.after;
+        const after = mergeRankedProfiles(getLocalRankedProfile(), rankedUpdate.after);
         multiState.rankedProfile = after;
+        saveLocalRankedProfile(after);
         gameResultTierBox.hidden = false;
         if (after.tier && after.tierImage && gameResultTierImg) {
           gameResultTierImg.src = after.tierImage;
@@ -1486,9 +1545,9 @@
     if (!aiTier) {
       const w = localProfile.placementWins || 0;
       aiTier =
-        localProfile.placementPlayed === 0
-          ? "silver"
-          : w >= 4 ? "se" : w === 3 ? "diamond" : w === 2 ? "gold" : w === 1 ? "silver" : "bronze";
+        localProfile.placementPlayed === 0 || w === 0
+          ? "bronze"
+          : w <= 2 ? "silver" : w === 3 ? "gold" : "diamond";
     }
     const aiCfg = LOCAL_AI_PROFILES[aiTier] || LOCAL_AI_PROFILES.silver;
     const tInfo = LOCAL_TIERS.find((t) => t.key === aiTier);
@@ -1536,7 +1595,7 @@
       if (multiState.status !== "playing" || !multiState.match) return;
       const bot = multiState.match.players[botId];
       if (!bot) return;
-      if (Math.random() < aiCfg.missRate * 0.6) {
+      if (Math.random() < aiCfg.missRate) {
         bot.combo = 0;
         bot.lives = Math.max(0, bot.lives - 1);
       } else {
@@ -1548,7 +1607,7 @@
       if (bot.lives <= 0) {
         finishLocalAiMatch(playerId, "knockout");
       }
-    }, 650);
+    }, 720);
     multiState.localDrawTimer = window.setTimeout(() => {
       if (multiState.status === "playing") {
         finishLocalAiMatch(null, "timeout_draw");
@@ -1574,6 +1633,7 @@
           playerId,
           displayName: getSelfDisplayName(),
           queueType: multiQueueType,
+          rankedProfile: getLocalRankedProfile(),
         }),
       });
       if (timerId) window.clearTimeout(timerId);
@@ -1588,8 +1648,10 @@
           data.match
         ) {
           if (data.rankedProfile) {
-            multiState.rankedProfile = data.rankedProfile;
-            renderTierPill(data.rankedProfile, multiQueueType);
+            const merged = mergeRankedProfiles(getLocalRankedProfile(), data.rankedProfile);
+            multiState.rankedProfile = merged;
+            saveLocalRankedProfile(merged);
+            renderTierPill(merged, multiQueueType);
           }
           handleMultiMatchSnapshot(data.match);
           return;
@@ -1672,6 +1734,7 @@
       playerId,
       displayName: getSelfDisplayName(),
       queueType: multiQueueType,
+      rankedProfile: getLocalRankedProfile(),
     };
 
     let data = null;
@@ -1734,8 +1797,10 @@
         "하트 3개로 1대1 대결을 진행합니다.<br />실제 상대 매칭을 기다리거나 아래 버튼으로 AI와 바로 대결할 수 있습니다.";
     }
     if (data.rankedProfile) {
-      multiState.rankedProfile = data.rankedProfile;
-      renderTierPill(data.rankedProfile, multiQueueType);
+      const merged = mergeRankedProfiles(getLocalRankedProfile(), data.rankedProfile);
+      multiState.rankedProfile = merged;
+      saveLocalRankedProfile(merged);
+      renderTierPill(merged, multiQueueType);
     }
     if (data.status === "matched" && data.match) {
       handleMultiMatchSnapshot(data.match);

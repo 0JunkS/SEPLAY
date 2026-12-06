@@ -26,11 +26,11 @@ const TIER_DEFINITIONS = [
 ];
 
 const AI_TIER_PROFILES = {
-  bronze: { label: "브론즈 AI", missRate: 0.125, holdExtraMiss: 0.06, perfectRate: 0.32, bossClearRate: 0.35 },
-  silver: { label: "실버 AI", missRate: 0.072, holdExtraMiss: 0.035, perfectRate: 0.48, bossClearRate: 0.55 },
-  gold: { label: "골드 AI", missRate: 0.038, holdExtraMiss: 0.02, perfectRate: 0.64, bossClearRate: 0.75 },
-  diamond: { label: "다이아 AI", missRate: 0.017, holdExtraMiss: 0.008, perfectRate: 0.78, bossClearRate: 0.9 },
-  se: { label: "SE AI", missRate: 0.0065, holdExtraMiss: 0.002, perfectRate: 0.9, bossClearRate: 0.97 },
+  bronze: { label: "브론즈 AI", missRate: 0.24, holdExtraMiss: 0.12, perfectRate: 0.2, bossClearRate: 0.25 },
+  silver: { label: "실버 AI", missRate: 0.17, holdExtraMiss: 0.08, perfectRate: 0.32, bossClearRate: 0.38 },
+  gold: { label: "골드 AI", missRate: 0.115, holdExtraMiss: 0.055, perfectRate: 0.45, bossClearRate: 0.52 },
+  diamond: { label: "다이아 AI", missRate: 0.075, holdExtraMiss: 0.04, perfectRate: 0.58, bossClearRate: 0.68 },
+  se: { label: "SE AI", missRate: 0.05, holdExtraMiss: 0.025, perfectRate: 0.72, bossClearRate: 0.78 },
 };
 
 function getTierInfo(tierKey) {
@@ -72,6 +72,9 @@ function getOrDefaultRankedRecord(store, playerId, displayName = "") {
   const existing = store.ranked[playerId];
   if (existing) {
     if (displayName && !existing.displayName) existing.displayName = displayName;
+    if ((Number(existing.placementPlayed) || 0) >= PLACEMENT_MATCHES_REQUIRED && !existing.tier) {
+      existing.tier = tierFromRp(Number(existing.rp) || 0);
+    }
     return existing;
   }
   return {
@@ -89,6 +92,44 @@ function getOrDefaultRankedRecord(store, playerId, displayName = "") {
     draws: 0,
     updatedAt: null,
   };
+}
+
+function syncClientRankedRecord(store, playerId, displayName, clientProfile) {
+  const rec = getOrDefaultRankedRecord(store, playerId, displayName);
+  if (!clientProfile || typeof clientProfile !== "object") return rec;
+
+  const clientPlayed = Math.max(0, Math.min(PLACEMENT_MATCHES_REQUIRED, Math.floor(Number(clientProfile.placementPlayed) || 0)));
+  const clientTier = clientProfile.tier && getTierInfo(clientProfile.tier) ? clientProfile.tier : null;
+  const serverPlaced = Boolean(rec.tier) || (Number(rec.placementPlayed) || 0) >= PLACEMENT_MATCHES_REQUIRED;
+  const clientPlaced = Boolean(clientTier) || clientPlayed >= PLACEMENT_MATCHES_REQUIRED;
+
+  const serverGames = (Number(rec.wins) || 0) + (Number(rec.draws) || 0) + (Number(rec.losses) || 0);
+  const clientGames = Math.max(0, Math.floor(Number(clientProfile.wins) || 0))
+    + Math.max(0, Math.floor(Number(clientProfile.draws) || 0))
+    + Math.max(0, Math.floor(Number(clientProfile.losses) || 0));
+
+  const shouldAdopt =
+    (!serverPlaced && clientPlaced) ||
+    (!serverPlaced && !clientPlaced && clientPlayed > (Number(rec.placementPlayed) || 0)) ||
+    (serverPlaced && clientPlaced && clientGames > serverGames);
+
+  if (shouldAdopt) {
+    rec.placementPlayed = clientPlaced ? PLACEMENT_MATCHES_REQUIRED : clientPlayed;
+    rec.placementWins = Math.max(0, Math.floor(Number(clientProfile.placementWins) || 0));
+    rec.placementLosses = Math.max(0, Math.floor(Number(clientProfile.placementLosses) || 0));
+    rec.placementDraws = Math.max(0, Math.floor(Number(clientProfile.placementDraws) || 0));
+    rec.placementPoints = Math.max(0, Math.floor(Number(clientProfile.placementPoints) || 0));
+    rec.wins = Math.max(0, Math.floor(Number(clientProfile.wins) || 0));
+    rec.losses = Math.max(0, Math.floor(Number(clientProfile.losses) || 0));
+    rec.draws = Math.max(0, Math.floor(Number(clientProfile.draws) || 0));
+    rec.rp = Math.max(0, Math.floor(Number(clientProfile.rp) || 0));
+    rec.tier = clientPlaced ? (clientTier || tierFromRp(rec.rp)) : null;
+    rec.displayName = displayName || rec.displayName || "";
+    rec.updatedAt = new Date().toISOString();
+    store.ranked[playerId] = rec;
+    writeStore(store);
+  }
+  return rec;
 }
 
 function serializeRankedProfile(record) {
@@ -117,12 +158,10 @@ function chooseAiTierForPlayer(record) {
   }
   const played = record ? Number(record.placementPlayed) || 0 : 0;
   const wins = record ? Number(record.placementWins) || 0 : 0;
-  if (played === 0) return "silver";
-  if (wins >= 4) return "se";
-  if (wins === 3) return "diamond";
-  if (wins === 2) return "gold";
-  if (wins === 1) return "silver";
-  return "bronze";
+  if (played === 0 || wins === 0) return "bronze";
+  if (wins <= 2) return "silver";
+  if (wins === 3) return "gold";
+  return "diamond";
 }
 
 function recordRankedMatchOutcome(match) {
@@ -552,9 +591,9 @@ function pruneStaleQueue(queueType) {
   }
 }
 
-function createAiMatchForPlayer({ playerId, displayName, queueType }) {
+function createAiMatchForPlayer({ playerId, displayName, queueType, clientRankedProfile = null }) {
   const store = readStore();
-  const rankedRecord = getOrDefaultRankedRecord(store, playerId, displayName);
+  const rankedRecord = syncClientRankedRecord(store, playerId, displayName, clientRankedProfile);
   const aiTier = chooseAiTierForPlayer(rankedRecord);
   const aiCfg = AI_TIER_PROFILES[aiTier] || AI_TIER_PROFILES.silver;
 
@@ -1012,7 +1051,7 @@ const server = http.createServer(async (req, res) => {
       removeFromQueue(playerId);
 
       const store = readStore();
-      const rankedRecord = getOrDefaultRankedRecord(store, playerId, displayName);
+      const rankedRecord = syncClientRankedRecord(store, playerId, displayName, body.rankedProfile);
       const queue = multiQueues[queueType];
 
       if (queue.length > 0) {
@@ -1091,6 +1130,7 @@ const server = http.createServer(async (req, res) => {
         playerId,
         displayName,
         queueType,
+        clientRankedProfile: body.rankedProfile,
       });
       sendJson(res, 200, {
         status: "matched",
