@@ -111,7 +111,10 @@ function renderAuthState(user) {
 
 if (signInBtn) {
   signInBtn.dataset.authReady = "1";
+  signInBtn.disabled = true;
+  signInBtn.setAttribute("aria-disabled", "true");
   signInBtn.addEventListener("click", async () => {
+    if (signInBtn.disabled) return;
     setStatusMessage("");
     signInBtn.disabled = true;
     try {
