@@ -3,9 +3,9 @@ import { getAnalytics, isSupported as isAnalyticsSupported } from "https://www.g
 import {
   getAuth,
   GoogleAuthProvider,
+  browserLocalPersistence,
+  setPersistence,
   signInWithPopup,
-  signInWithRedirect,
-  getRedirectResult,
   onAuthStateChanged,
   signOut,
 } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
@@ -24,6 +24,7 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
+const authPersistenceReady = setPersistence(auth, browserLocalPersistence).catch(() => {});
 
 isAnalyticsSupported()
   .then((supported) => {
@@ -40,8 +41,6 @@ const avatarEl = document.getElementById("login-user-avatar");
 const nameEl = document.getElementById("login-user-name");
 const emailEl = document.getElementById("login-user-email");
 const statusMsgEl = document.getElementById("login-status-msg");
-
-const REDIRECT_PENDING_KEY = "seplay_auth_redirect_pending";
 
 function setStatusMessage(message = "") {
   if (!statusMsgEl) return;
@@ -71,6 +70,9 @@ function mapAuthError(err) {
   }
   if (code === "auth/network-request-failed") {
     return "네트워크 연결을 확인한 뒤 다시 시도해 주세요.";
+  }
+  if (code === "auth/popup-blocked") {
+    return "로그인 팝업이 차단되었습니다. 브라우저 주소창의 팝업 차단을 해제한 뒤 다시 시도해 주세요.";
   }
   return `로그인 중 오류가 발생했습니다. (${code || "unknown"})`;
 }
@@ -113,25 +115,18 @@ if (signInBtn) {
     setStatusMessage("");
     signInBtn.disabled = true;
     try {
+      await authPersistenceReady;
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      if (err && err.code === "auth/popup-blocked") {
-        try {
-          try {
-            window.sessionStorage.setItem(REDIRECT_PENDING_KEY, "1");
-          } catch (_storageErr) {}
-          await signInWithRedirect(auth, googleProvider);
-          return;
-        } catch (redirectErr) {
-          try {
-            window.sessionStorage.removeItem(REDIRECT_PENDING_KEY);
-          } catch (_storageErr) {}
-          setStatusMessage(mapAuthError(redirectErr));
-        }
-      } else {
-        const msg = mapAuthError(err);
-        if (msg) setStatusMessage(msg);
-      }
+      const isNativeApp = Boolean(
+        window.Capacitor &&
+        typeof window.Capacitor.isNativePlatform === "function" &&
+        window.Capacitor.isNativePlatform()
+      );
+      const msg = isNativeApp && err && err.code === "auth/popup-blocked"
+        ? "APK에서는 Firebase 네이티브 Google 로그인 설정이 필요합니다. 현재 웹 주소를 Chrome에서 열어 로그인해 주세요."
+        : mapAuthError(err);
+      if (msg) setStatusMessage(msg);
     } finally {
       signInBtn.disabled = false;
     }
@@ -156,31 +151,6 @@ if (doneBtn) {
     }
   });
 }
-
-getRedirectResult(auth)
-  .then((result) => {
-    let wasRedirectPending = false;
-    try {
-      wasRedirectPending = window.sessionStorage.getItem(REDIRECT_PENDING_KEY) === "1";
-      if (wasRedirectPending) window.sessionStorage.removeItem(REDIRECT_PENDING_KEY);
-    } catch (_storageErr) {}
-
-    if ((result && result.user) || wasRedirectPending) {
-      if (window.SEPlay && typeof window.SEPlay.navigate === "function") {
-        window.SEPlay.navigate("login");
-      }
-    }
-  })
-  .catch((err) => {
-    try {
-      window.sessionStorage.removeItem(REDIRECT_PENDING_KEY);
-    } catch (_storageErr) {}
-    if (window.SEPlay && typeof window.SEPlay.navigate === "function") {
-      window.SEPlay.navigate("login");
-    }
-    const msg = mapAuthError(err);
-    if (msg) setStatusMessage(msg);
-  });
 
 onAuthStateChanged(auth, (user) => {
   renderAuthState(user);

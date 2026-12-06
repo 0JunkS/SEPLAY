@@ -206,6 +206,8 @@
   let pendingGameStart = false;
   let soundEnabled = true;
   let listeningLane = -1;
+  let windowInactive = false;
+  let suspendedAudioTracks = new Set();
   let customAudioUrl = "";
   const DEFAULT_GAME_AUDIO_SRC = "./assets/bgm.mp3?v=20261206";
 
@@ -362,7 +364,7 @@
       } catch (_err) {}
     }
 
-    if (!soundEnabled || !activeTrack.paused) return;
+    if (!soundEnabled || windowInactive || document.hidden || !activeTrack.paused) return;
     try {
       const playPromise = activeTrack.play();
       if (playPromise && typeof playPromise.catch === "function") {
@@ -375,6 +377,27 @@
 
   function ensureBgmPlaying() {
     syncBgmForScreen(currentScreen);
+  }
+
+  function pauseAudioWhenWindowInactive() {
+    if (windowInactive) return;
+    windowInactive = true;
+    suspendedAudioTracks = new Set(getBgmTracks().filter((track) => !track.paused));
+    getBgmTracks().forEach((track) => {
+      try {
+        track.pause();
+      } catch (_err) {}
+    });
+  }
+
+  function resumeAudioWhenWindowActive() {
+    if (!windowInactive) return;
+    windowInactive = false;
+    const shouldResume = suspendedAudioTracks.size > 0;
+    suspendedAudioTracks.clear();
+    if (shouldResume && !document.hidden && soundEnabled) {
+      syncBgmForScreen(currentScreen);
+    }
   }
 
   function toggleSound() {
@@ -2233,6 +2256,15 @@
 
   soundToggleButtons.forEach((btn) => {
     btn.addEventListener("click", toggleSound);
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) pauseAudioWhenWindowInactive();
+    else resumeAudioWhenWindowActive();
+  });
+  window.addEventListener("blur", pauseAudioWhenWindowInactive);
+  window.addEventListener("focus", () => {
+    if (!document.hidden) resumeAudioWhenWindowActive();
   });
 
   const googleSignInFallbackBtn = document.getElementById("google-signin-btn");
