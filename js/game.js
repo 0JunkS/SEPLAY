@@ -1249,6 +1249,20 @@
         if (progress < 0.22 && kLane === note.lanePath[0]) return true;
         if (progress >= 0.6 && kLane === note.endLane) return true;
       }
+      // Allow quick lane taps while following a curved note on desktop.
+      const lastLane = note.holdInput && note.holdInput.lastLane;
+      const lastLaneAt = note.holdInput && note.holdInput.lastLaneAt;
+      const now = performance.now() - this.startPerf;
+      if (
+        Number.isFinite(lastLane) &&
+        Number.isFinite(lastLaneAt) &&
+        now - lastLaneAt <= 220 &&
+        (Math.abs(lastLane - expectedLane) <= tol ||
+          (progress < 0.22 && lastLane === note.lanePath[0]) ||
+          (progress >= 0.6 && lastLane === note.endLane))
+      ) {
+        return true;
+      }
       return false;
     }
 
@@ -1309,7 +1323,14 @@
         note.state = "holding";
         note.holdStartAt = elapsed;
         note.lastHoldPulseAt = elapsed;
-        note.holdInput = holdInput ? { ...holdInput, lastValidAt: elapsed } : null;
+        note.holdInput = holdInput
+          ? {
+              ...holdInput,
+              lastValidAt: elapsed,
+              lastLane: holdInput.lane,
+              lastLaneAt: elapsed,
+            }
+          : null;
         this.hits += 1;
         this.combo += 1;
         if (this.combo > this.maxCombo) this.maxCombo = this.combo;
@@ -1523,6 +1544,8 @@
           const expected = this.getNoteLaneFloat(holdNote, prog);
           if (Math.abs(lane - expected) <= 1.05 || lane === holdNote.endLane) {
             holdNote.holdInput.lastValidAt = elapsed;
+            holdNote.holdInput.lastLane = lane;
+            holdNote.holdInput.lastLaneAt = elapsed;
           }
         }
       }
