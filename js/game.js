@@ -18,12 +18,99 @@
     REMOVE: { src: "./assets/judgment-remove.png", fallbackText: "REMOVE!", color: "#2f5793", scale: 1.0 },
   };
 
-  const SHAPE_PALETTE = {
-    circle: { fill: "#c5e0b4", outline: "#89bc6f" },
-    triangle: { fill: "#9dc3e6", outline: "#639cd3" },
-    diamond: { fill: "#ffe699", outline: "#dfb842" },
-    pentagon: { fill: "#ff6161", outline: "#dc3d3d" },
+  const SKIN_PALETTES = {
+    "classic-se": {
+      id: "classic-se",
+      name: "클래식 SE",
+      rarity: "common",
+      isMetallic: false,
+      shapes: {
+        circle: { fill: "#c5e0b4", outline: "#89bc6f" },
+        triangle: { fill: "#9dc3e6", outline: "#639cd3" },
+        diamond: { fill: "#ffe699", outline: "#dfb842" },
+        pentagon: { fill: "#ff6161", outline: "#dc3d3d" },
+      },
+      starStops: ["#ff6b6b", "#f89c7f", "#face93", "#eae4a5", "#bedabf", "#9dc3e6"],
+    },
+    "metal-se": {
+      id: "metal-se",
+      name: "메탈 SE",
+      rarity: "rare",
+      isMetallic: true,
+      shapes: {
+        circle: {
+          fill: "#a6985c",
+          outline: "#6e6233",
+          grad: ["#e6dca6", "#a6985c", "#6c6030"],
+          src: "./assets/skin-metal-circle.png",
+        },
+        triangle: {
+          fill: "#8b887e",
+          outline: "#54524b",
+          grad: ["#dad8d2", "#8b887e", "#56534b"],
+          src: "./assets/skin-metal-triangle.png",
+        },
+        diamond: {
+          fill: "#d99d4e",
+          outline: "#915f1e",
+          grad: ["#fae0aa", "#d99d4e", "#9a6621"],
+          src: "./assets/skin-metal-diamond.png",
+        },
+        pentagon: {
+          fill: "#db4031",
+          outline: "#8c1e14",
+          grad: ["#ff9d8f", "#db4031", "#922116"],
+          src: "./assets/skin-metal-pentagon.png",
+        },
+      },
+      starSrc: "./assets/skin-metal-star.png",
+      starStops: ["#e8592d", "#eaa858", "#d6b868", "#949272"],
+    },
   };
+
+  function preloadSkinSprites() {
+    if (typeof Image !== "function") return;
+    Object.values(SKIN_PALETTES).forEach((skin) => {
+      if (!skin.isMetallic) return;
+      skin._sprites = {};
+      const loadEntry = (key, src) => {
+        if (!src) return;
+        const entry = { image: new Image(), loaded: false };
+        entry.image.onload = () => {
+          entry.loaded = true;
+        };
+        entry.image.src = src;
+        skin._sprites[key] = entry;
+      };
+      Object.entries(skin.shapes).forEach(([shapeKey, cfg]) => loadEntry(shapeKey, cfg.src));
+      if (skin.starSrc) loadEntry("star", skin.starSrc);
+    });
+  }
+  preloadSkinSprites();
+
+  function getSkinPalette(skinId) {
+    return SKIN_PALETTES[skinId] || SKIN_PALETTES["classic-se"];
+  }
+
+  function calculateCoinsEarned({ elapsedMs = 0, hits = 0, bossesCleared = 0 } = {}) {
+    const sec = Math.max(0, Number(elapsedMs) || 0) / 1000;
+    const h = Math.max(0, Number(hits) || 0);
+    const bosses = Math.max(0, Number(bossesCleared) || 0);
+    if (sec < 2 && h === 0) return 0;
+
+    let timeCoins = 0;
+    if (sec <= 30) {
+      timeCoins = sec * 0.45;
+    } else if (sec <= 90) {
+      timeCoins = 30 * 0.45 + (sec - 30) * 0.6;
+    } else {
+      timeCoins = 30 * 0.45 + 60 * 0.6 + (sec - 90) * 0.85;
+    }
+    const bonus = Math.floor(h / 12) + bosses * 3;
+    return Math.max(4, Math.floor(timeCoins + bonus));
+  }
+
+  const SHAPE_PALETTE = SKIN_PALETTES["classic-se"].shapes;
 
   const DEFAULT_LANE_KEYS = ["KeyD", "KeyF", "KeyJ", "KeyK"];
 
@@ -229,29 +316,59 @@
     }
   }
 
-  function drawFilledShape(ctx, type, cx, cy, radius, alpha = 1) {
+  function drawFilledShape(ctx, type, cx, cy, radius, alpha = 1, skinId = "classic-se") {
+    const skin = getSkinPalette(skinId);
+    const sprite = skin._sprites && skin._sprites[type];
+    if (sprite && sprite.loaded && sprite.image.naturalWidth > 0) {
+      const targetSize = radius * 2.12;
+      const aspect = sprite.image.naturalWidth / Math.max(1, sprite.image.naturalHeight);
+      const drawW = aspect >= 1 ? targetSize : targetSize * aspect;
+      const drawH = aspect >= 1 ? targetSize / aspect : targetSize;
+      const offsetY = type === "triangle" ? radius * 0.06 : 0;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(sprite.image, cx - drawW / 2, cy + offsetY - drawH / 2, drawW, drawH);
+      ctx.restore();
+      return;
+    }
+
     ctx.save();
     ctx.globalAlpha = alpha;
     traceHollowShape(ctx, type, cx, cy, radius);
 
     if (type === "star") {
-      const grad = ctx.createLinearGradient(cx, cy - radius, cx, cy + radius);
-      grad.addColorStop(0.0, "#ff6b6b");
-      grad.addColorStop(0.24, "#f89c7f");
-      grad.addColorStop(0.45, "#face93");
-      grad.addColorStop(0.65, "#eae4a5");
-      grad.addColorStop(0.84, "#bedabf");
-      grad.addColorStop(1.0, "#9dc3e6");
+      const grad = ctx.createLinearGradient(cx - radius * 0.4, cy - radius, cx + radius * 0.4, cy + radius);
+      const stops = skin.starStops || SKIN_PALETTES["classic-se"].starStops;
+      stops.forEach((color, idx) => {
+        grad.addColorStop(idx / Math.max(1, stops.length - 1), color);
+      });
+      ctx.fillStyle = grad;
+    } else if (skin.isMetallic && skin.shapes[type] && skin.shapes[type].grad) {
+      const [c0, c1, c2] = skin.shapes[type].grad;
+      const grad = ctx.createLinearGradient(cx - radius, cy - radius, cx + radius, cy + radius);
+      grad.addColorStop(0.0, c0);
+      grad.addColorStop(0.45, c1);
+      grad.addColorStop(0.7, c2);
+      grad.addColorStop(1.0, c0);
       ctx.fillStyle = grad;
     } else {
-      ctx.fillStyle = SHAPE_PALETTE[type].fill;
+      ctx.fillStyle = skin.shapes[type].fill;
     }
 
     ctx.fill("evenodd");
+    if (skin.isMetallic) {
+      ctx.lineWidth = Math.max(1.8, radius * 0.08);
+      ctx.lineJoin = "round";
+      ctx.strokeStyle =
+        type === "star" ? "rgba(255, 255, 255, 0.85)" : skin.shapes[type].outline;
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
-  function drawShapeOutline(ctx, type, cx, cy, radius, alpha = 1, scale = 1) {
+  function drawShapeOutline(ctx, type, cx, cy, radius, alpha = 1, scale = 1, skinId = "classic-se") {
+    const skin = getSkinPalette(skinId);
+    const palette = skin.shapes[type];
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.translate(cx, cy);
@@ -259,14 +376,14 @@
     ctx.translate(-cx, -cy);
 
     traceHollowShape(ctx, type, cx, cy, radius);
-    ctx.fillStyle = SHAPE_PALETTE[type].fill;
-    ctx.globalAlpha = alpha * 0.12;
+    ctx.fillStyle = palette.fill;
+    ctx.globalAlpha = alpha * (skin.isMetallic ? 0.18 : 0.12);
     ctx.fill("evenodd");
 
     ctx.globalAlpha = alpha;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = skin.isMetallic ? 3.5 : 3;
     ctx.lineJoin = "round";
-    ctx.strokeStyle = SHAPE_PALETTE[type].outline;
+    ctx.strokeStyle = palette.outline;
     ctx.stroke();
     ctx.restore();
   }
@@ -298,6 +415,7 @@
       bgmAudio = null,
       judgmentImages = null,
       keyBindings = null,
+      skinId = "classic-se",
       onHudUpdate,
       onBestScore,
       onGameOver,
@@ -309,6 +427,7 @@
       this.onGameOver = onGameOver;
       this.sound = new SoundEngine(bgmAudio);
 
+      this.skinId = getSkinPalette(skinId).id;
       this.bgImage = null;
       this.judgmentAssets = {};
       this.initJudgmentAssets(judgmentImages);
@@ -337,6 +456,8 @@
       this.combo = 0;
       this.maxCombo = 0;
       this.hits = 0;
+      this.bossesCleared = 0;
+      this.lastElapsedMs = 0;
       this.maxLives = MAX_LIVES;
       this.lives = MAX_LIVES;
       this.isMultiplayer = false;
@@ -525,6 +646,8 @@
       this.combo = 0;
       this.maxCombo = 0;
       this.hits = 0;
+      this.bossesCleared = 0;
+      this.lastElapsedMs = 0;
       this.lives = this.maxLives;
 
       this.resize();
@@ -544,6 +667,7 @@
       const loop = (now) => {
         if (!this.running) return;
         const elapsed = now - this.startPerf;
+        this.lastElapsedMs = elapsed;
         this.tick(elapsed);
         if (!this.running) return;
         if (elapsed - this.lastTimeEmitAt >= 250) {
@@ -574,6 +698,34 @@
       window.removeEventListener("blur", this.handleBlur);
     }
 
+    setSkin(skinId) {
+      this.skinId = getSkinPalette(skinId).id;
+    }
+
+    getShapeColors(shape) {
+      return getSkinPalette(this.skinId).shapes[shape] || SHAPE_PALETTE[shape];
+    }
+
+    getRunStats() {
+      const elapsedMs = this.running
+        ? Math.max(this.lastElapsedMs, performance.now() - this.startPerf)
+        : this.lastElapsedMs;
+      return {
+        score: this.score,
+        bestScore: this.bestScore,
+        isNewBest: this.isNewBest,
+        maxCombo: this.maxCombo,
+        hits: this.hits,
+        bossesCleared: this.bossesCleared,
+        elapsedMs,
+        coinsEarned: calculateCoinsEarned({
+          elapsedMs,
+          hits: this.hits,
+          bossesCleared: this.bossesCleared,
+        }),
+      };
+    }
+
     addScore(points) {
       this.score += points;
       if (!this.isMultiplayer && this.score > this.bestScore) {
@@ -586,7 +738,8 @@
     }
 
     emitHud(elapsedMs = null, notifyState = true) {
-      const elapsed = elapsedMs !== null ? elapsedMs : this.running ? performance.now() - this.startPerf : 0;
+      const elapsed = elapsedMs !== null ? elapsedMs : this.running ? performance.now() - this.startPerf : this.lastElapsedMs;
+      this.lastElapsedMs = Math.max(this.lastElapsedMs, elapsed);
       const remainingMs = this.maxDurationMs > 0 ? Math.max(0, this.maxDurationMs - elapsed) : null;
       const payload = {
         score: this.score,
@@ -596,7 +749,13 @@
         maxLives: this.maxLives,
         hits: this.hits,
         maxCombo: this.maxCombo,
+        bossesCleared: this.bossesCleared,
         elapsedMs: elapsed,
+        coinsEarned: calculateCoinsEarned({
+          elapsedMs: elapsed,
+          hits: this.hits,
+          bossesCleared: this.bossesCleared,
+        }),
         remainingMs,
       };
       if (typeof this.onHudUpdate === "function") {
@@ -941,7 +1100,7 @@
             this.ripples.push({
               x: cursorX,
               y: metrics.targetY,
-              color: SHAPE_PALETTE[note.shape].outline,
+              color: this.getShapeColors(note.shape).outline,
               radius: metrics.shapeRadius * 1.3,
               createdAt: elapsed,
             });
@@ -1201,7 +1360,7 @@
       this.ripples.push({
         x: targetX,
         y: targetY,
-        color: SHAPE_PALETTE[note.shape].outline,
+        color: this.getShapeColors(note.shape).outline,
         radius: metrics.shapeRadius * 1.85,
         createdAt: elapsed,
       });
@@ -1242,6 +1401,7 @@
             boss.state = "fading_hit";
             boss.fadeStart = elapsed;
             this.hits += 1;
+            this.bossesCleared += 1;
             this.combo += 1;
             if (this.combo > this.maxCombo) this.maxCombo = this.combo;
             if (!this.isMultiplayer) {
@@ -1291,7 +1451,7 @@
         this.ripples.push({
           x: metrics.laneX[bestNote.lane],
           y: metrics.targetY,
-          color: SHAPE_PALETTE[bestNote.shape].outline,
+          color: this.getShapeColors(bestNote.shape).outline,
           radius: metrics.shapeRadius * 1.6,
           createdAt: elapsed,
         });
@@ -1368,7 +1528,7 @@
         this.ripples.push({
           x: metrics.laneX[lane],
           y: metrics.targetY,
-          color: SHAPE_PALETTE[bestNote.shape].outline,
+          color: this.getShapeColors(bestNote.shape).outline,
           radius: metrics.shapeRadius * 1.6,
           createdAt: elapsed,
         });
@@ -1423,7 +1583,7 @@
     }
 
     drawHoldNote(ctx, note, elapsed, metrics, shapeAlpha, shapeScale) {
-      const palette = SHAPE_PALETTE[note.shape];
+      const palette = this.getShapeColors(note.shape);
       const isPathNote = note.holdKind === "curved" || note.holdKind === "twocurve";
       let posHead;
       let posTail;
@@ -1569,7 +1729,8 @@
         posHead.x,
         posHead.y,
         metrics.shapeRadius * shapeScale,
-        shapeAlpha
+        shapeAlpha,
+        this.skinId
       );
     }
 
@@ -1680,7 +1841,8 @@
               targetY,
               metrics.shapeRadius,
               outlineAlpha,
-              outlineScale
+              outlineScale,
+              this.skinId
             );
           }
         }
@@ -1693,7 +1855,7 @@
           note.state === "active"
         ) {
           ctx.save();
-          ctx.strokeStyle = SHAPE_PALETTE[note.shape].fill;
+          ctx.strokeStyle = this.getShapeColors(note.shape).fill;
           ctx.lineWidth = 4;
           ctx.lineCap = "round";
           ctx.globalAlpha = 0.35;
@@ -1731,7 +1893,8 @@
               pos.x,
               pos.y,
               metrics.shapeRadius * shapeScale,
-              shapeAlpha
+              shapeAlpha,
+              this.skinId
             );
           }
         }
@@ -1800,7 +1963,7 @@
         ctx.lineCap = "round";
         ctx.stroke();
 
-        drawFilledShape(ctx, "star", bx, by, metrics.bossRadius * scale, alpha);
+        drawFilledShape(ctx, "star", bx, by, metrics.bossRadius * scale, alpha, this.skinId);
 
         const remainingTaps = Math.max(0, boss.requiredTaps - boss.taps);
         ctx.font = `900 ${Math.round(metrics.bossRadius * 0.38)}px "Pretendard", "Noto Sans KR", sans-serif`;
@@ -1857,15 +2020,10 @@
     }
 
     finishRun() {
+      const stats = this.getRunStats();
       this.stop();
       if (typeof this.onGameOver === "function") {
-        this.onGameOver({
-          score: this.score,
-          bestScore: this.bestScore,
-          isNewBest: this.isNewBest,
-          maxCombo: this.maxCombo,
-          hits: this.hits,
-        });
+        this.onGameOver(stats);
       }
     }
   }
@@ -1873,6 +2031,8 @@
   window.SEPlayGameEngine = {
     EndlessRhythmGame,
     SHAPE_TYPES,
+    SKIN_PALETTES,
+    calculateCoinsEarned,
     MAX_LIVES,
     NOTES_PER_BOSS,
     HOLD_NOTE_PROBABILITY,

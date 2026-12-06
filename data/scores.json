@@ -5,14 +5,14 @@
       "displayName": "원태인",
       "bestScore": 2210,
       "maxCombo": 13,
-      "updatedAt": "2026-12-06T05:46:03.403Z"
+      "updatedAt": "2026-12-06T06:24:54.423Z"
     },
     "seplay_mxabyadm_ddz7wlbb": {
       "playerId": "seplay_mxabyadm_ddz7wlbb",
       "displayName": "",
       "bestScore": 2210,
       "maxCombo": 0,
-      "updatedAt": "2026-12-06T05:45:55.966Z"
+      "updatedAt": "2026-12-06T06:24:54.072Z"
     }
   },
   "ranked": {
@@ -46,5 +46,6 @@
       "draws": 0,
       "updatedAt": "2026-12-06T04:15:17.021Z"
     }
-  }
+  },
+  "economy": {}
 }

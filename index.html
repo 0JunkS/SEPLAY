@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="seplay-api-base" content="https://se-play.onrender.com" />
   <title>SE PLAY</title>
-  <link rel="stylesheet" href="./css/styles.css?v=20261206-3" />
+  <link rel="stylesheet" href="./css/styles.css?v=20261206-4" />
 </head>
 
 <body>
@@ -302,10 +302,15 @@
         <div class="store-panel" role="region" aria-label="상점 영역">
           <div class="store-panel__header">
             <h1 class="store-panel__title">STORE</h1>
+            <div class="store-coin-pill" id="store-coin-pill" aria-label="보유 코인">
+              <img src="./assets/coin.png" alt="코인" class="store-coin-pill__img" />
+              <span class="store-coin-pill__val" id="store-coin-balance">0</span>
+            </div>
           </div>
 
-          <!-- Empty Item Container Area (items intentionally excluded) -->
-          <div class="store-items-area" id="store-items-area" aria-label="상점 아이템 배치 구역">
+          <p class="store-feedback-msg" id="store-feedback-msg" role="status" aria-live="polite" hidden></p>
+
+          <div class="store-items-area" id="store-items-area" aria-label="상점 스킨 목록">
             <div class="store-items-grid" id="store-items-grid"></div>
           </div>
         </div>
@@ -342,6 +347,11 @@
             <span class="game-stats__combo" id="game-hud-combo">0 COMBO</span>
             <span class="game-stats__divider" aria-hidden="true"></span>
             <span class="game-stats__lives" id="game-hud-lives" aria-label="남은 라이프">♥♥♥♥♥</span>
+            <span class="game-stats__divider" aria-hidden="true"></span>
+            <span class="game-stats__coin" aria-label="획득 코인">
+              <img src="./assets/coin.png" alt="코인" class="game-stats__coin-img" />
+              <span class="game-stats__val" id="game-hud-coins">+0</span>
+            </span>
           </div>
 
           <button type="button" class="game-sound-btn" id="game-sound-btn" data-sound-toggle aria-label="사운드 켜기/끄기"
@@ -403,6 +413,10 @@
                 <span class="game-result-score-box__label" id="game-result-box2-label">BEST</span>
                 <span class="game-result-score-box__val" id="game-result-best">0</span>
               </div>
+            </div>
+            <div class="game-result-coin-pill" id="game-result-coin-pill" hidden>
+              <img src="./assets/coin.png" alt="코인" class="game-result-coin-pill__img" />
+              <span class="game-result-coin-pill__text" id="game-result-coin-text">+0 코인 획득!</span>
             </div>
             <p class="game-result-card__meta" id="game-result-meta"></p>
             <div class="game-result-card__actions">
@@ -521,9 +535,9 @@
     </main>
   </div>
 
-  <script src="./js/game.js?v=20261206-3"></script>
-  <script src="./js/app.js?v=20261206-3"></script>
-  <script type="module" src="./js/auth.js?v=20261206-3"></script>
+  <script src="./js/game.js?v=20261206-4"></script>
+  <script src="./js/app.js?v=20261206-4"></script>
+  <script type="module" src="./js/auth.js?v=20261206-4"></script>
 </body>
 
 </html>

@@ -17,7 +17,28 @@
   const PLAYER_ID_KEY = "seplay_player_id_v1";
   const KEYBINDS_KEY = "seplay_keybinds_v1";
   const LOCAL_RANKED_KEY = "seplay_ranked_local_v1";
+  const ECONOMY_KEY = "seplay_economy_v1";
   const DEFAULT_RENDER_URL = "https://se-play.onrender.com";
+  const STORE_SKIN_CATALOG = [
+    {
+      id: "classic-se",
+      name: "클래식 SE",
+      rarity: "common",
+      rarityImg: "./assets/rarity-common.png",
+      rarityLabel: "common",
+      previewImg: "./assets/skin-classic-preview.png",
+      price: 0,
+    },
+    {
+      id: "metal-se",
+      name: "메탈 SE",
+      rarity: "rare",
+      rarityImg: "./assets/rarity-rare.png",
+      rarityLabel: "Rare",
+      previewImg: "./assets/skin-metal-preview.png",
+      price: 80,
+    },
+  ];
   const MULTI_MAX_LIVES = 3;
   const MULTI_MAX_DURATION_MS = 5 * 60 * 1000;
   const LOCAL_TIERS = [
@@ -79,6 +100,8 @@
   });
 
   const storeGrid = document.getElementById("store-items-grid");
+  const storeCoinBalance = document.getElementById("store-coin-balance");
+  const storeFeedbackMsg = document.getElementById("store-feedback-msg");
   const bgmLobbyAudio = document.getElementById("bgm-lobby-audio");
   const bgmShopAudio = document.getElementById("bgm-shop-audio");
   const bgmAudio = document.getElementById("bgm-audio");
@@ -109,6 +132,7 @@
   const gameHudTimerDiv = document.getElementById("game-hud-timer-div");
   const gameHudCombo = document.getElementById("game-hud-combo");
   const gameHudLives = document.getElementById("game-hud-lives");
+  const gameHudCoins = document.getElementById("game-hud-coins");
   const gameExitBtn = document.getElementById("game-exit-btn");
 
   const modeSingleBtn = document.getElementById("mode-single-btn");
@@ -162,6 +186,8 @@
   const gameResultBox2Label = document.getElementById("game-result-box2-label");
   const gameResultScore = document.getElementById("game-result-score");
   const gameResultBest = document.getElementById("game-result-best");
+  const gameResultCoinPill = document.getElementById("game-result-coin-pill");
+  const gameResultCoinText = document.getElementById("game-result-coin-text");
   const gameResultMeta = document.getElementById("game-result-meta");
   const gameRetryBtn = document.getElementById("game-retry-btn");
   const gameHomeBtn = document.getElementById("game-home-btn");
@@ -220,6 +246,7 @@
     } else if (currentScreen === "play") {
       refreshPlayRank();
     }
+    refreshEconomyProfile();
   }
 
   function formatLives(lives, maxLives) {
@@ -439,6 +466,263 @@
     const fragment = document.createDocumentFragment();
     for (let i = 0; i < safeCount; i += 1) {
       fragment.appendChild(createEmptyItemSlot(i));
+    }
+    storeGrid.appendChild(fragment);
+  }
+
+  // ==================== COINS & STORE SKINS ====================
+  function loadEconomyState() {
+    try {
+      const raw = window.localStorage.getItem(ECONOMY_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          const owned = Array.isArray(parsed.ownedSkins)
+            ? parsed.ownedSkins.filter((id) => STORE_SKIN_CATALOG.some((s) => s.id === id))
+            : [];
+          if (!owned.includes("classic-se")) owned.unshift("classic-se");
+          const equipped = owned.includes(parsed.equippedSkin) ? parsed.equippedSkin : "classic-se";
+          return {
+            coins: Math.max(0, Math.floor(Number(parsed.coins) || 0)),
+            ownedSkins: owned,
+            equippedSkin: equipped,
+          };
+        }
+      }
+    } catch (_err) {}
+    return { coins: 0, ownedSkins: ["classic-se"], equippedSkin: "classic-se" };
+  }
+
+  function saveEconomyState(state) {
+    try {
+      window.localStorage.setItem(ECONOMY_KEY, JSON.stringify(state));
+    } catch (_err) {}
+  }
+
+  let economyState = loadEconomyState();
+  let currentRunId = "";
+  let rewardedRunIds = new Set();
+  let storeFeedbackTimer = 0;
+
+  function showStoreFeedback(msg) {
+    if (!storeFeedbackMsg) return;
+    storeFeedbackMsg.textContent = msg;
+    storeFeedbackMsg.hidden = false;
+    if (storeFeedbackTimer) window.clearTimeout(storeFeedbackTimer);
+    storeFeedbackTimer = window.setTimeout(() => {
+      if (storeFeedbackMsg) storeFeedbackMsg.hidden = true;
+    }, 2800);
+  }
+
+  function mergeServerEconomy(serverProfile) {
+    if (!serverProfile || typeof serverProfile !== "object") return economyState;
+    const ownedSet = new Set(economyState.ownedSkins);
+    if (Array.isArray(serverProfile.ownedSkins)) {
+      serverProfile.ownedSkins.forEach((id) => {
+        if (STORE_SKIN_CATALOG.some((s) => s.id === id)) ownedSet.add(id);
+      });
+    }
+    ownedSet.add("classic-se");
+    const owned = Array.from(ownedSet);
+    const serverCoins = Math.max(0, Math.floor(Number(serverProfile.coins) || 0));
+    const coins = Math.max(economyState.coins, serverCoins);
+    const equipped = owned.includes(serverProfile.equippedSkin)
+      ? serverProfile.equippedSkin
+      : economyState.equippedSkin;
+    economyState = { coins, ownedSkins: owned, equippedSkin: equipped };
+    saveEconomyState(economyState);
+    if (gameEngine && typeof gameEngine.setSkin === "function") {
+      gameEngine.setSkin(economyState.equippedSkin);
+    }
+    renderStoreItems();
+    return economyState;
+  }
+
+  async function refreshEconomyProfile() {
+    renderStoreItems();
+    try {
+      const profile = await fetchJsonSafely(
+        `${RENDER_API_BASE}/api/economy/profile?playerId=${encodeURIComponent(playerId)}`,
+        { cache: "no-store" }
+      );
+      if (profile) {
+        mergeServerEconomy(profile);
+      }
+    } catch (_err) {}
+  }
+
+  function computeLocalRunCoins(stats = {}) {
+    if (window.SEPlayGameEngine && typeof window.SEPlayGameEngine.calculateCoinsEarned === "function") {
+      return window.SEPlayGameEngine.calculateCoinsEarned(stats);
+    }
+    const sec = Math.max(0, Number(stats.elapsedMs) || 0) / 1000;
+    const hits = Math.max(0, Number(stats.hits) || 0);
+    if (sec < 2 && hits === 0) return 0;
+    return Math.max(4, Math.floor(sec * 0.5 + hits / 12));
+  }
+
+  function awardCoinsForRun(stats = {}, runId = currentRunId) {
+    const safeRunId = runId || `run_${Date.now()}`;
+    if (rewardedRunIds.has(safeRunId)) return 0;
+    const earned = computeLocalRunCoins(stats);
+    rewardedRunIds.add(safeRunId);
+    if (earned <= 0) return 0;
+
+    economyState.coins += earned;
+    saveEconomyState(economyState);
+    renderStoreItems();
+
+    if (typeof window.fetch === "function") {
+      fetchJsonSafely(`${RENDER_API_BASE}/api/economy/reward`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          playerId,
+          runId: safeRunId,
+          elapsedMs: Math.max(0, Math.floor(Number(stats.elapsedMs) || 0)),
+          hits: Math.max(0, Math.floor(Number(stats.hits) || 0)),
+          bossesCleared: Math.max(0, Math.floor(Number(stats.bossesCleared) || 0)),
+        }),
+      })
+        .then((res) => {
+          if (res && res.profile) {
+            mergeServerEconomy(res.profile);
+          }
+        })
+        .catch(() => {});
+    }
+    return earned;
+  }
+
+  function updateResultCoinDisplay(earnedCoins) {
+    if (!gameResultCoinPill || !gameResultCoinText) return;
+    if (earnedCoins > 0) {
+      gameResultCoinText.textContent = `+${earnedCoins.toLocaleString()} 코인 획득 · 보유 ${economyState.coins.toLocaleString()}`;
+      gameResultCoinPill.hidden = false;
+    } else {
+      gameResultCoinPill.hidden = true;
+    }
+  }
+
+  async function handleStoreSkinAction(skin) {
+    if (!skin) return;
+    const isOwned = economyState.ownedSkins.includes(skin.id);
+    if (!isOwned) {
+      if (economyState.coins < skin.price) {
+        showStoreFeedback(
+          `코인이 부족합니다! (보유 ${economyState.coins} / 필요 ${skin.price})`
+        );
+        return;
+      }
+      economyState.coins -= skin.price;
+      economyState.ownedSkins.push(skin.id);
+      economyState.equippedSkin = skin.id;
+      saveEconomyState(economyState);
+      if (gameEngine && typeof gameEngine.setSkin === "function") {
+        gameEngine.setSkin(skin.id);
+      }
+      renderStoreItems();
+      showStoreFeedback(`${skin.name} 스킨 구매 및 장착 완료!`);
+
+      try {
+        await fetchJsonSafely(`${RENDER_API_BASE}/api/economy/purchase`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ playerId, skinId: skin.id }),
+        });
+      } catch (_err) {}
+      return;
+    }
+
+    if (economyState.equippedSkin === skin.id) return;
+    economyState.equippedSkin = skin.id;
+    saveEconomyState(economyState);
+    if (gameEngine && typeof gameEngine.setSkin === "function") {
+      gameEngine.setSkin(skin.id);
+    }
+    renderStoreItems();
+    showStoreFeedback(`${skin.name} 스킨을 장착했습니다!`);
+
+    try {
+      await fetchJsonSafely(`${RENDER_API_BASE}/api/economy/equip`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ playerId, skinId: skin.id }),
+      });
+    } catch (_err) {}
+  }
+
+  function renderStoreItems() {
+    if (storeCoinBalance) {
+      storeCoinBalance.textContent = economyState.coins.toLocaleString();
+    }
+    if (!storeGrid) return;
+    storeGrid.innerHTML = "";
+    const fragment = document.createDocumentFragment();
+
+    STORE_SKIN_CATALOG.forEach((skin) => {
+      const isOwned = economyState.ownedSkins.includes(skin.id);
+      const isEquipped = economyState.equippedSkin === skin.id;
+
+      const card = document.createElement("div");
+      card.className = "store-skin-card";
+      if (skin.rarity === "rare") card.classList.add("store-skin-card--rare");
+      if (isEquipped) card.classList.add("store-skin-card--equipped");
+      card.dataset.skinId = skin.id;
+
+      const thumb = document.createElement("div");
+      thumb.className = "store-skin-card__thumb";
+
+      const rarityImg = document.createElement("img");
+      rarityImg.className = "store-skin-card__rarity";
+      rarityImg.src = skin.rarityImg;
+      rarityImg.alt = skin.rarityLabel;
+
+      const previewImg = document.createElement("img");
+      previewImg.className = "store-skin-card__preview";
+      previewImg.src = skin.previewImg;
+      previewImg.alt = skin.name;
+      previewImg.draggable = false;
+
+      thumb.append(rarityImg, previewImg);
+
+      const titleRow = document.createElement("div");
+      titleRow.className = "store-skin-card__title-row";
+      const nameEl = document.createElement("span");
+      nameEl.className = "store-skin-card__name";
+      nameEl.textContent = skin.name;
+      titleRow.appendChild(nameEl);
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "store-skin-card__btn";
+
+      if (isEquipped) {
+        btn.classList.add("store-skin-card__btn--equipped");
+        btn.disabled = true;
+        btn.textContent = "장착 중";
+      } else if (isOwned) {
+        btn.classList.add("store-skin-card__btn--equip");
+        btn.textContent = "장착하기";
+      } else {
+        btn.classList.add("store-skin-card__btn--buy");
+        const coinIcon = document.createElement("img");
+        coinIcon.className = "store-skin-card__btn-coin";
+        coinIcon.src = "./assets/coin.png";
+        coinIcon.alt = "코인";
+        const label = document.createElement("span");
+        label.textContent = `${skin.price} 구매`;
+        btn.append(coinIcon, label);
+      }
+
+      btn.addEventListener("click", () => handleStoreSkinAction(skin));
+      card.append(thumb, titleRow, btn);
+      fragment.appendChild(card);
+    });
+
+    const fillerCount = Math.max(0, DEFAULT_STORE_SLOTS - STORE_SKIN_CATALOG.length);
+    for (let i = 0; i < fillerCount; i += 1) {
+      fragment.appendChild(createEmptyItemSlot(i + STORE_SKIN_CATALOG.length));
     }
     storeGrid.appendChild(fragment);
   }
@@ -980,6 +1264,9 @@
     if (multiState.status === "finished") return;
     multiState.status = "finished";
     cleanupMultiNetwork();
+    const runStats = gameEngine && typeof gameEngine.getRunStats === "function"
+      ? gameEngine.getRunStats()
+      : { elapsedMs: 0, hits: 0, bossesCleared: 0 };
     if (gameEngine && gameEngine.running) {
       gameEngine.stop();
     }
@@ -994,6 +1281,15 @@
     const selfData = match.players[playerId] || { lives: 0, score: 0, displayName: "나" };
     const oppId = Object.keys(match.players).find((id) => id !== playerId);
     const oppData = (oppId && match.players[oppId]) || { lives: 0, score: 0, displayName: "상대" };
+    const earnedCoins = awardCoinsForRun(
+      {
+        elapsedMs: runStats.elapsedMs,
+        hits: Math.max(runStats.hits || 0, selfData.hits || 0),
+        bossesCleared: runStats.bossesCleared || 0,
+      },
+      match.matchId || currentRunId
+    );
+    updateResultCoinDisplay(earnedCoins);
 
     const isDraw = !match.winnerId;
     const isWin = match.winnerId === playerId;
@@ -1085,11 +1381,15 @@
     renderMultiLeaderboard(match);
 
     pendingGameStart = true;
+    currentRunId = match.matchId || `multi_${Date.now()}`;
     if (gameResultOverlay) gameResultOverlay.hidden = true;
     hideTierPromotionOverlay();
     showScreen("game");
     pendingGameStart = false;
     syncBgmForScreen("game", { restartGame: true });
+    if (gameEngine && typeof gameEngine.setSkin === "function") {
+      gameEngine.setSkin(economyState.equippedSkin);
+    }
 
     gameEngine.start({
       bestScore: 0,
@@ -1448,11 +1748,15 @@
           canvas: gameCanvas,
           bgmAudio,
           keyBindings: customKeyBindings,
-          onHudUpdate: ({ score, bestScore: nextBest, combo, lives, maxLives, remainingMs }) => {
+          skinId: economyState.equippedSkin,
+          onHudUpdate: ({ score, bestScore: nextBest, combo, lives, maxLives, remainingMs, coinsEarned }) => {
             if (gameHudScore) gameHudScore.textContent = score.toLocaleString();
             if (gameHudBest) gameHudBest.textContent = nextBest.toLocaleString();
             if (gameHudCombo) gameHudCombo.textContent = `${combo} COMBO`;
             if (gameHudLives) gameHudLives.textContent = formatLives(lives, maxLives);
+            if (gameHudCoins && Number.isFinite(coinsEarned)) {
+              gameHudCoins.textContent = `+${coinsEarned}`;
+            }
             if (activeMode === "multi" && gameHudTimer && remainingMs !== null) {
               gameHudTimer.textContent = formatTimerMs(remainingMs);
             }
@@ -1462,7 +1766,7 @@
             bestScore = nextBest;
             saveBestScore(bestScore);
           },
-          onGameOver: ({ score, bestScore: finalBest, isNewBest, maxCombo, hits }) => {
+          onGameOver: ({ score, bestScore: finalBest, isNewBest, maxCombo, hits, elapsedMs, bossesCleared }) => {
             if (activeMode === "multi") {
               syncMultiStateToServer({ lives: 0, score, combo: 0, maxCombo, hits }, true);
               return;
@@ -1471,6 +1775,11 @@
               bestScore = finalBest;
               saveBestScore(bestScore);
             }
+            const earnedCoins = awardCoinsForRun(
+              { elapsedMs, hits, bossesCleared },
+              currentRunId
+            );
+            updateResultCoinDisplay(earnedCoins);
             if (gameResultNewBest) gameResultNewBest.hidden = !isNewBest;
             if (gameResultTierBox) gameResultTierBox.hidden = true;
             if (gameResultTitle) gameResultTitle.textContent = "GAME OVER";
@@ -1494,11 +1803,15 @@
     activeMode = "single";
     configureHudForMode("single");
     pendingGameStart = true;
+    currentRunId = `single_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     if (gameResultOverlay) gameResultOverlay.hidden = true;
     hideTierPromotionOverlay();
     showScreen("game");
     pendingGameStart = false;
     syncBgmForScreen("game", { restartGame: true });
+    if (typeof gameEngine.setSkin === "function") {
+      gameEngine.setSkin(economyState.equippedSkin);
+    }
     gameEngine.start({ bestScore, maxLives: 5, isMultiplayer: false });
   }
 
@@ -1581,6 +1894,8 @@
       refreshPlayRank();
     } else if (nextName === "ranked") {
       refreshRankedProfile();
+    } else if (nextName === "store") {
+      refreshEconomyProfile();
     }
 
     if (updateHash) {
@@ -1808,7 +2123,8 @@
   });
 
   // ==================== INIT (Always start at initial main screen + BGM) ====================
-  renderEmptySlots(DEFAULT_STORE_SLOTS);
+  renderStoreItems();
+  refreshEconomyProfile();
   renderKeyBindings();
   updateSoundButtons();
   ensureBgmPlaying();
@@ -1835,6 +2151,9 @@
     },
     store: {
       renderEmptySlots,
+      renderStoreItems,
+      getCoins: () => economyState.coins,
+      getEquippedSkin: () => economyState.equippedSkin,
       getGridElement: () => storeGrid,
     },
     rank: {

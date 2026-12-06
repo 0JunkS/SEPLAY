@@ -607,7 +607,7 @@ const MIME_TYPES = {
 function ensureStoreFile() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(SCORES_FILE)) {
-    fs.writeFileSync(SCORES_FILE, JSON.stringify({ players: {}, ranked: {} }, null, 2), "utf8");
+    fs.writeFileSync(SCORES_FILE, JSON.stringify({ players: {}, ranked: {}, economy: {} }, null, 2), "utf8");
   }
 }
 
@@ -618,12 +618,63 @@ function readStore() {
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed.players === "object" && parsed.players !== null) {
       if (!parsed.ranked || typeof parsed.ranked !== "object") parsed.ranked = {};
+      if (!parsed.economy || typeof parsed.economy !== "object") parsed.economy = {};
       return parsed;
     }
   } catch (_err) {
     // Fall back to empty store if file was corrupted
   }
-  return { players: {}, ranked: {} };
+  return { players: {}, ranked: {}, economy: {} };
+}
+
+const SKIN_CATALOG = {
+  "classic-se": { id: "classic-se", name: "클래식 SE", rarity: "common", price: 0 },
+  "metal-se": { id: "metal-se", name: "메탈 SE", rarity: "rare", price: 80 },
+};
+const claimedRewardRuns = new Set();
+
+function calculateCoinsEarned({ elapsedMs = 0, hits = 0, bossesCleared = 0 } = {}) {
+  const sec = Math.max(0, Math.min(3600, Number(elapsedMs) || 0)) / 1000;
+  const h = Math.max(0, Math.min(20000, Number(hits) || 0));
+  const bosses = Math.max(0, Math.min(200, Number(bossesCleared) || 0));
+  if (sec < 2 && h === 0) return 0;
+
+  let timeCoins = 0;
+  if (sec <= 30) {
+    timeCoins = sec * 0.45;
+  } else if (sec <= 90) {
+    timeCoins = 30 * 0.45 + (sec - 30) * 0.6;
+  } else {
+    timeCoins = 30 * 0.45 + 60 * 0.6 + (sec - 90) * 0.85;
+  }
+  const bonus = Math.floor(h / 12) + bosses * 3;
+  return Math.max(4, Math.floor(timeCoins + bonus));
+}
+
+function getOrDefaultEconomyRecord(store, playerId) {
+  if (!store.economy || typeof store.economy !== "object") store.economy = {};
+  const existing = store.economy[playerId];
+  if (existing && typeof existing === "object") {
+    const owned = Array.isArray(existing.ownedSkins) ? existing.ownedSkins.filter((s) => SKIN_CATALOG[s]) : [];
+    if (!owned.includes("classic-se")) owned.unshift("classic-se");
+    const equipped = SKIN_CATALOG[existing.equippedSkin] && owned.includes(existing.equippedSkin)
+      ? existing.equippedSkin
+      : "classic-se";
+    return {
+      playerId,
+      coins: Math.max(0, Math.floor(Number(existing.coins) || 0)),
+      ownedSkins: owned,
+      equippedSkin: equipped,
+      updatedAt: existing.updatedAt || null,
+    };
+  }
+  return {
+    playerId,
+    coins: 0,
+    ownedSkins: ["classic-se"],
+    equippedSkin: "classic-se",
+    updatedAt: null,
+  };
 }
 
 function writeStore(store) {
@@ -1149,6 +1200,118 @@ const server = http.createServer(async (req, res) => {
       }
 
       sendJson(res, 200, { ok: true });
+    } catch (err) {
+      sendJson(res, 400, { error: err.message || "Bad Request" });
+    }
+    return;
+  }
+
+  // ==================== ECONOMY & SKIN SHOP ROUTES ====================
+  if (pathname === "/api/economy/profile" && req.method === "GET") {
+    const playerId = (url.searchParams.get("playerId") || "").trim().slice(0, 80);
+    if (!playerId) {
+      sendJson(res, 400, { error: "playerId is required" });
+      return;
+    }
+    const store = readStore();
+    const profile = getOrDefaultEconomyRecord(store, playerId);
+    sendJson(res, 200, profile);
+    return;
+  }
+
+  if (pathname === "/api/economy/reward" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const playerId = String(body.playerId || "").trim().slice(0, 80);
+      const runId = String(body.runId || "").trim().slice(0, 120);
+      if (!playerId) {
+        sendJson(res, 400, { error: "playerId is required" });
+        return;
+      }
+
+      const store = readStore();
+      const record = getOrDefaultEconomyRecord(store, playerId);
+      const claimKey = runId ? `${playerId}:${runId}` : "";
+      if (claimKey && claimedRewardRuns.has(claimKey)) {
+        sendJson(res, 200, { earnedCoins: 0, profile: record });
+        return;
+      }
+
+      const earnedCoins = calculateCoinsEarned({
+        elapsedMs: body.elapsedMs,
+        hits: body.hits,
+        bossesCleared: body.bossesCleared,
+      });
+      if (claimKey) {
+        if (claimedRewardRuns.size > 5000) claimedRewardRuns.clear();
+        claimedRewardRuns.add(claimKey);
+      }
+
+      record.coins += earnedCoins;
+      record.updatedAt = new Date().toISOString();
+      store.economy[playerId] = record;
+      writeStore(store);
+      sendJson(res, 200, { earnedCoins, profile: record });
+    } catch (err) {
+      sendJson(res, 400, { error: err.message || "Bad Request" });
+    }
+    return;
+  }
+
+  if (pathname === "/api/economy/purchase" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const playerId = String(body.playerId || "").trim().slice(0, 80);
+      const skinId = String(body.skinId || "").trim();
+      const skin = SKIN_CATALOG[skinId];
+      if (!playerId || !skin) {
+        sendJson(res, 400, { error: "valid playerId and skinId are required" });
+        return;
+      }
+
+      const store = readStore();
+      const record = getOrDefaultEconomyRecord(store, playerId);
+      if (!record.ownedSkins.includes(skinId)) {
+        if (record.coins < skin.price) {
+          sendJson(res, 400, { error: "insufficient_coins", profile: record });
+          return;
+        }
+        record.coins -= skin.price;
+        record.ownedSkins.push(skinId);
+      }
+      record.equippedSkin = skinId;
+      record.updatedAt = new Date().toISOString();
+      store.economy[playerId] = record;
+      writeStore(store);
+      sendJson(res, 200, { ok: true, profile: record });
+    } catch (err) {
+      sendJson(res, 400, { error: err.message || "Bad Request" });
+    }
+    return;
+  }
+
+  if (pathname === "/api/economy/equip" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const playerId = String(body.playerId || "").trim().slice(0, 80);
+      const skinId = String(body.skinId || "").trim();
+      const skin = SKIN_CATALOG[skinId];
+      if (!playerId || !skin) {
+        sendJson(res, 400, { error: "valid playerId and skinId are required" });
+        return;
+      }
+
+      const store = readStore();
+      const record = getOrDefaultEconomyRecord(store, playerId);
+      if (!record.ownedSkins.includes(skinId)) {
+        sendJson(res, 403, { error: "skin_not_owned", profile: record });
+        return;
+      }
+      record.equippedSkin = skinId;
+      record.updatedAt = new Date().toISOString();
+      store.economy[playerId] = record;
+      writeStore(store);
+      sendJson(res, 200, { ok: true, profile: record });
     } catch (err) {
       sendJson(res, 400, { error: err.message || "Bad Request" });
     }

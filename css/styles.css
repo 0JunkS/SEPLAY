@@ -254,10 +254,53 @@ body {
 .store-panel__header {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
+  gap: 12px;
   padding-bottom: 3.2%;
   border-bottom: 1.5px solid rgba(226, 240, 255, 0.28);
   flex-shrink: 0;
+}
+
+.store-coin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px 5px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1.5px solid rgba(212, 166, 28, 0.7);
+  box-shadow: 0 4px 12px rgba(18, 42, 84, 0.16);
+}
+
+.store-coin-pill__img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  display: block;
+}
+
+.store-coin-pill__val {
+  font-size: 0.92rem;
+  font-weight: 900;
+  color: #5c3d00;
+  font-variant-numeric: tabular-nums;
+}
+
+.store-feedback-msg {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(255, 250, 224, 0.95);
+  border: 1px solid rgba(224, 174, 42, 0.55);
+  color: #593b00;
+  font-size: 0.8rem;
+  font-weight: 800;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.store-feedback-msg[hidden] {
+  display: none;
 }
 
 .store-panel__title {
@@ -342,6 +385,120 @@ body {
   border-radius: 9px;
   background: rgba(208, 232, 255, 0.24);
   border: 1px solid rgba(226, 240, 255, 0.32);
+}
+
+.store-skin-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 2px solid rgba(220, 236, 255, 0.9);
+  box-shadow: 0 8px 18px rgba(18, 42, 84, 0.16);
+  transition: transform var(--transition-fast), border-color var(--transition-fast);
+}
+
+.store-skin-card--rare {
+  background: linear-gradient(180deg, #faf5ff 0%, #f1e6ff 100%);
+  border-color: #9e6ce0;
+}
+
+.store-skin-card--equipped {
+  box-shadow: 0 0 0 2.5px #ffd34d, 0 10px 20px rgba(18, 42, 84, 0.2);
+}
+
+.store-skin-card__thumb {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 0.88;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #eef4fb 0%, #e1ebf6 100%);
+  border: 1.5px solid rgba(36, 70, 128, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  overflow: hidden;
+}
+
+.store-skin-card--rare .store-skin-card__thumb {
+  background: linear-gradient(180deg, #f3ebff 0%, #e6d7fa 100%);
+  border-color: rgba(114, 58, 178, 0.22);
+}
+
+.store-skin-card__preview {
+  max-width: 82%;
+  max-height: 86%;
+  object-fit: contain;
+  display: block;
+}
+
+.store-skin-card__rarity {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  height: 15px;
+  width: auto;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.store-skin-card__title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.store-skin-card__name {
+  font-size: 0.9rem;
+  font-weight: 900;
+  color: #162b4d;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.store-skin-card__btn {
+  width: 100%;
+  height: 34px;
+  border-radius: 10px;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 0.82rem;
+  font-weight: 900;
+  cursor: pointer;
+  transition: transform var(--transition-fast), filter var(--transition-fast);
+}
+
+.store-skin-card__btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.store-skin-card__btn--buy {
+  background: linear-gradient(135deg, #f7c948 0%, #e69d1e 100%);
+  color: #3d2400;
+}
+
+.store-skin-card__btn--equip {
+  background: #3d6fc0;
+  color: #ffffff;
+}
+
+.store-skin-card__btn--equipped {
+  background: #dce8f8;
+  color: #295292;
+  cursor: default;
+}
+
+.store-skin-card__btn-coin {
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
 }
 
 /* ==================== GOOGLE LOGIN SCREEN ==================== */
@@ -1315,6 +1472,19 @@ body {
   color: #f05454;
 }
 
+.game-stats__coin {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.game-stats__coin-img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+  display: block;
+}
+
 /* Result overlay when endless run ends */
 .game-result-overlay {
   position: absolute;
@@ -1453,6 +1623,29 @@ body {
   font-size: 0.94rem;
   font-weight: 700;
   color: #4a6691;
+}
+
+.game-result-coin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff8dc 0%, #ffebb0 100%);
+  border: 1.5px solid #e6b835;
+  color: #5e3d00;
+  font-size: 0.84rem;
+  font-weight: 900;
+}
+
+.game-result-coin-pill[hidden] {
+  display: none;
+}
+
+.game-result-coin-pill__img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
 }
 
 .game-result-card__actions {
