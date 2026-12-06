@@ -1173,8 +1173,10 @@
   }
 
   function startLocalAiMatchImmediate() {
-    if (multiState.status !== "waiting" || currentScreen !== "multi") return;
+    if (multiState.status === "playing" || multiState.status === "countdown") return;
+    if (currentScreen !== "multi") return;
     cleanupMultiNetwork();
+    multiState.status = "waiting";
     multiState.isLocalAi = true;
     const localProfile = getLocalRankedProfile();
     multiState.rankedProfile = localProfile;
@@ -1255,24 +1257,36 @@
   }
 
   async function startAiOpponentMatch() {
-    if (multiState.status !== "waiting" || currentScreen !== "multi") return;
+    if (multiState.status === "playing" || multiState.status === "countdown") return;
+    if (currentScreen !== "multi") return;
+    multiState.status = "waiting";
     if (multiAiBtn) multiAiBtn.disabled = true;
     if (multiStatusTitle) multiStatusTitle.textContent = "AI 상대를 불러오는 중...";
 
     try {
+      const controller = typeof window.AbortController === "function" ? new window.AbortController() : null;
+      const timerId = controller ? window.setTimeout(() => controller.abort(), 2500) : 0;
       const res = await window.fetch(`${RENDER_API_BASE}/api/multi/ai`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller ? controller.signal : undefined,
         body: JSON.stringify({
           playerId,
           displayName: getSelfDisplayName(),
           queueType: multiQueueType,
         }),
       });
+      if (timerId) window.clearTimeout(timerId);
       const ct = (res.headers && res.headers.get && res.headers.get("content-type")) || "";
       if (res.ok && ct.includes("application/json")) {
         const data = await res.json();
-        if (multiState.status === "waiting" && currentScreen === "multi" && data && data.match) {
+        if (
+          multiState.status !== "playing" &&
+          multiState.status !== "countdown" &&
+          currentScreen === "multi" &&
+          data &&
+          data.match
+        ) {
           if (data.rankedProfile) {
             multiState.rankedProfile = data.rankedProfile;
             renderTierPill(data.rankedProfile, multiQueueType);
@@ -1283,8 +1297,10 @@
       }
     } catch (_err) {}
 
-    if (multiState.status === "waiting" && currentScreen === "multi") {
+    if (multiState.status !== "playing" && multiState.status !== "countdown" && currentScreen === "multi") {
       startLocalAiMatchImmediate();
+    } else if (multiAiBtn) {
+      multiAiBtn.disabled = false;
     }
   }
 

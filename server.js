@@ -776,11 +776,15 @@ function serveStatic(req, res, pathname) {
       }
     }
 
-    res.writeHead(200, {
+    const headers = {
       "Content-Type": contentType,
       "Content-Length": stat.size,
       "Accept-Ranges": "bytes",
-    });
+    };
+    if (ext === ".html" || ext === ".js" || ext === ".css") {
+      headers["Cache-Control"] = "no-store";
+    }
+    res.writeHead(200, headers);
     fs.createReadStream(resolved).pipe(res);
   });
 }

@@ -5,14 +5,14 @@
       "displayName": "원태인",
       "bestScore": 2210,
       "maxCombo": 13,
-      "updatedAt": "2026-12-06T04:04:28.190Z"
+      "updatedAt": "2026-12-06T04:05:19.153Z"
     },
     "seplay_mxabyadm_ddz7wlbb": {
       "playerId": "seplay_mxabyadm_ddz7wlbb",
       "displayName": "",
       "bestScore": 2210,
       "maxCombo": 0,
-      "updatedAt": "2026-12-06T04:04:27.628Z"
+      "updatedAt": "2026-12-06T04:05:18.782Z"
     }
   },
   "ranked": {
@@ -30,6 +30,21 @@
       "losses": 3,
       "draws": 0,
       "updatedAt": "2026-12-06T04:00:01.698Z"
+    },
+    "probe_1": {
+      "playerId": "probe_1",
+      "displayName": "???",
+      "placementPlayed": 1,
+      "placementWins": 0,
+      "placementLosses": 1,
+      "placementDraws": 0,
+      "placementPoints": 38,
+      "rp": 0,
+      "tier": null,
+      "wins": 0,
+      "losses": 1,
+      "draws": 0,
+      "updatedAt": "2026-12-06T04:15:17.021Z"
     }
   }
 }
