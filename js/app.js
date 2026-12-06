@@ -142,6 +142,8 @@
 
   const modeSingleBtn = document.getElementById("mode-single-btn");
   const modeMultiBtn = document.getElementById("mode-multi-btn");
+  const modeDefaultSongBtn = document.getElementById("mode-default-song-btn");
+  const singleAudioFileInput = document.getElementById("single-audio-file-input");
   const multiRankedBtn = document.getElementById("multi-ranked-btn");
   const multiCasualBtn = document.getElementById("multi-casual-btn");
 
@@ -204,6 +206,36 @@
   let pendingGameStart = false;
   let soundEnabled = true;
   let listeningLane = -1;
+  let customAudioUrl = "";
+  const DEFAULT_GAME_AUDIO_SRC = "./assets/bgm.mp3?v=20261206";
+
+  function setGameAudioSource(src) {
+    if (!bgmAudio || !src) return;
+    try {
+      bgmAudio.pause();
+      bgmAudio.currentTime = 0;
+      bgmAudio.src = src;
+      bgmAudio.load();
+    } catch (_err) {}
+  }
+
+  function useDefaultGameAudio() {
+    if (customAudioUrl) {
+      URL.revokeObjectURL(customAudioUrl);
+      customAudioUrl = "";
+    }
+    setGameAudioSource(DEFAULT_GAME_AUDIO_SRC);
+  }
+
+  function useSelectedGameAudio(file) {
+    const isAudioFile = file &&
+      (file.type.startsWith("audio/") || /\.(mp3|wav|ogg|m4a|aac|flac)$/i.test(file.name || ""));
+    if (!isAudioFile) return;
+    if (customAudioUrl) URL.revokeObjectURL(customAudioUrl);
+    customAudioUrl = URL.createObjectURL(file);
+    setGameAudioSource(customAudioUrl);
+    startEndlessGame();
+  }
 
   // ==================== PLAYER ID & HIGH SCORE PERSISTENCE ====================
   function getOrCreatePlayerId() {
@@ -2110,7 +2142,26 @@
   }
 
   if (modeSingleBtn) {
-    modeSingleBtn.addEventListener("click", startEndlessGame);
+    modeSingleBtn.addEventListener("click", () => {
+      if (singleAudioFileInput) {
+        singleAudioFileInput.value = "";
+        singleAudioFileInput.click();
+      }
+    });
+  }
+
+  if (singleAudioFileInput) {
+    singleAudioFileInput.addEventListener("change", () => {
+      const [file] = singleAudioFileInput.files || [];
+      useSelectedGameAudio(file);
+    });
+  }
+
+  if (modeDefaultSongBtn) {
+    modeDefaultSongBtn.addEventListener("click", () => {
+      useDefaultGameAudio();
+      startEndlessGame();
+    });
   }
 
   if (modeMultiBtn) {

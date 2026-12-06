@@ -99,14 +99,19 @@
           </div>
         </header>
 
-        <div class="mode-layout">
+        <div class="mode-layout mode-layout--single-audio">
           <button type="button" class="mode-card mode-card--single" id="mode-single-btn" aria-label="싱글플레이 시작">
-            <span class="mode-card__label">싱글플레이</span>
+            <span class="mode-card__label">싱글플레이<br /><small>노래 선택</small></span>
           </button>
 
           <button type="button" class="mode-card mode-card--multi" id="mode-multi-btn" aria-label="멀티플레이 1대1 매칭 시작">
             <span class="mode-card__label">멀티플레이</span>
           </button>
+
+          <button type="button" class="mode-card mode-card--single" id="mode-default-song-btn" aria-label="기본 노래로 싱글플레이 시작">
+            <span class="mode-card__label">기본 노래로 시작</span>
+          </button>
+          <input type="file" id="single-audio-file-input" accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac" hidden />
         </div>
       </section>
 

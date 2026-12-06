@@ -803,6 +803,10 @@ body {
   padding: max(76px, calc(env(safe-area-inset-top, 16px) + 58px)) 0 max(28px, 5dvh);
 }
 
+.mode-layout--single-audio {
+  gap: clamp(14px, 3.2dvh, 28px);
+}
+
 .mode-card {
   width: min(74vw, 310px);
   height: clamp(120px, 24dvh, 210px);
@@ -853,6 +857,19 @@ body {
   font-weight: 900;
   letter-spacing: 0.04em;
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+}
+
+.mode-card__label small {
+  display: block;
+  margin-top: 6px;
+  font-size: 0.52em;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  opacity: 0.86;
+}
+
+.mode-layout--single-audio .mode-card {
+  height: clamp(92px, 18dvh, 156px);
 }
 
 /* ==================== KEY SETTINGS SCREEN ==================== */
