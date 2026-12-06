@@ -165,7 +165,25 @@
           </div>
         </header>
 
-        <div class="ranked-layout" role="region" aria-label="랭킹전 티어표">
+        <div class="ranked-layout" role="region" aria-label="랭킹전 티어표와 내 랭크">
+          <section class="ranked-profile-card" aria-labelledby="ranked-profile-title">
+            <div class="ranked-profile-card__heading">
+              <span class="ranked-profile-card__eyebrow">RANKED PROFILE</span>
+              <h1 id="ranked-profile-title">내 랭크</h1>
+            </div>
+            <div class="ranked-profile-card__content">
+              <div class="ranked-profile-card__badge-wrap">
+                <img id="ranked-profile-tier-img" class="ranked-profile-card__badge" alt="현재 티어 아이콘" hidden />
+                <span id="ranked-profile-tier-fallback" class="ranked-profile-card__badge-fallback" aria-hidden="true">?</span>
+              </div>
+              <div class="ranked-profile-card__details">
+                <strong id="ranked-profile-tier-name">배치고사</strong>
+                <span id="ranked-profile-rp">점수 0 RP</span>
+                <span id="ranked-profile-progress">배치고사 0/5</span>
+              </div>
+            </div>
+          </section>
+
           <div class="ranked-chart-wrap">
             <img src="./assets/tier-chart.png?v=20261206-2" alt="Ranked TIERS (브론즈, 실버, 골드, 다이아, SE)"
               class="ranked-chart-img" draggable="false" />

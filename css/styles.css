@@ -1692,6 +1692,102 @@ body {
   padding: max(68px, calc(env(safe-area-inset-top, 14px) + 52px)) 0 max(18px, 3dvh);
 }
 
+.ranked-profile-card {
+  width: min(92vw, 430px);
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 20px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.96), rgba(233, 243, 250, 0.92));
+  box-shadow: 0 10px 24px rgba(42, 67, 91, 0.15), inset 0 1px 0 #fff;
+}
+
+.ranked-profile-card__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ranked-profile-card__eyebrow {
+  color: #6884a1;
+  font-size: 0.6rem;
+  font-weight: 900;
+  letter-spacing: 0.13em;
+}
+
+.ranked-profile-card h1 {
+  margin: 0;
+  color: #203b5d;
+  font-size: 1.12rem;
+  font-weight: 900;
+}
+
+.ranked-profile-card__content {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.ranked-profile-card__badge-wrap {
+  display: grid;
+  width: 58px;
+  height: 58px;
+  place-items: center;
+  flex: 0 0 58px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(103, 137, 170, 0.16);
+}
+
+.ranked-profile-card__badge,
+.ranked-profile-card__badge-fallback {
+  grid-area: 1 / 1;
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+
+.ranked-profile-card__badge[hidden],
+.ranked-profile-card__badge-fallback[hidden] {
+  display: none;
+}
+
+.ranked-profile-card__badge-fallback {
+  display: grid;
+  place-items: center;
+  border: 2px dashed #9cb1c5;
+  border-radius: 50%;
+  color: #7890a6;
+  font-size: 1.35rem;
+  font-weight: 900;
+}
+
+.ranked-profile-card__details {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.ranked-profile-card__details strong {
+  color: #1d3555;
+  font-size: 0.98rem;
+  font-weight: 900;
+}
+
+.ranked-profile-card__details span {
+  color: #587493;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
 .ranked-chart-wrap {
   flex: 1;
   min-height: 0;

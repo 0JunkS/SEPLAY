@@ -107,6 +107,11 @@
   const bgmAudio = document.getElementById("bgm-audio");
 
   const rankedStartMatchBtn = document.getElementById("ranked-start-match-btn");
+  const rankedProfileTierImg = document.getElementById("ranked-profile-tier-img");
+  const rankedProfileTierFallback = document.getElementById("ranked-profile-tier-fallback");
+  const rankedProfileTierName = document.getElementById("ranked-profile-tier-name");
+  const rankedProfileRp = document.getElementById("ranked-profile-rp");
+  const rankedProfileProgress = document.getElementById("ranked-profile-progress");
 
   const tierPromoOverlay = document.getElementById("tier-promo-overlay");
   const tierPromoBadge = document.getElementById("tier-promo-badge");
@@ -987,6 +992,28 @@
     }
   }
 
+  function renderRankedProfileCard(profile) {
+    if (!rankedProfileTierName || !rankedProfileRp || !rankedProfileProgress) return;
+    const current = profile || getLocalRankedProfile();
+    const placed = Boolean(current && current.tier && current.tierImage);
+    rankedProfileTierName.textContent = placed ? current.tierName : "배치고사";
+    rankedProfileRp.textContent = `점수 ${(Number(current && current.rp) || 0).toLocaleString()} RP`;
+    rankedProfileProgress.textContent = placed
+      ? `${current.wins || 0}승 ${current.losses || 0}패${current.draws ? ` ${current.draws}무` : ""}`
+      : `배치고사 ${current && current.placementPlayed ? current.placementPlayed : 0}/${current && current.placementRequired ? current.placementRequired : 5}`;
+    if (rankedProfileTierImg && rankedProfileTierFallback) {
+      if (placed) {
+        rankedProfileTierImg.src = current.tierImage;
+        rankedProfileTierImg.hidden = false;
+        rankedProfileTierFallback.hidden = true;
+      } else {
+        rankedProfileTierImg.removeAttribute("src");
+        rankedProfileTierImg.hidden = true;
+        rankedProfileTierFallback.hidden = false;
+      }
+    }
+  }
+
   const TIER_ORDER = ["bronze", "silver", "gold", "diamond", "se"];
 
   function openRankedScreen() {
@@ -1100,6 +1127,7 @@
   }
 
   async function refreshRankedProfile() {
+    renderRankedProfileCard(multiState.rankedProfile || getLocalRankedProfile());
     try {
       const profile = await fetchJsonSafely(
         `${RENDER_API_BASE}/api/ranked/profile?playerId=${encodeURIComponent(playerId)}`,
@@ -1109,6 +1137,7 @@
         const merged = mergeRankedProfiles(getLocalRankedProfile(), profile);
         multiState.rankedProfile = merged;
         saveLocalRankedProfile(merged);
+        renderRankedProfileCard(merged);
         if (currentScreen === "multi") {
           renderTierPill(merged, multiQueueType);
         }
