@@ -42,11 +42,11 @@
   const MULTI_MAX_LIVES = 3;
   const MULTI_MAX_DURATION_MS = 5 * 60 * 1000;
   const LOCAL_TIERS = [
-    { key: "bronze", name: "브론즈", minRp: 0, image: "./assets/tier-bronze.png" },
-    { key: "silver", name: "실버", minRp: 1000, image: "./assets/tier-silver.png" },
-    { key: "gold", name: "골드", minRp: 1400, image: "./assets/tier-gold.png" },
-    { key: "diamond", name: "다이아", minRp: 1800, image: "./assets/tier-diamond.png" },
-    { key: "se", name: "SE", minRp: 2200, image: "./assets/tier-se.png" },
+    { key: "bronze", name: "브론즈", minRp: 0, image: "./assets/tier-bronze.png?v=20261206-8" },
+    { key: "silver", name: "실버", minRp: 1000, image: "./assets/tier-silver.png?v=20261206-8" },
+    { key: "gold", name: "골드", minRp: 1400, image: "./assets/tier-gold.png?v=20261206-8" },
+    { key: "diamond", name: "다이아", minRp: 1800, image: "./assets/tier-diamond.png?v=20261206-8" },
+    { key: "se", name: "SE", minRp: 2200, image: "./assets/tier-se.png?v=20261206-8" },
   ];
   const LOCAL_AI_PROFILES = {
     bronze: { label: "브론즈 AI", missRate: 0.24, perfectRate: 0.2 },
@@ -1612,7 +1612,7 @@
           isBot: true,
           tier: aiTier,
           tierName: tInfo ? tInfo.name : "실버",
-          tierImage: tInfo ? tInfo.image : "./assets/tier-silver.png",
+          tierImage: tInfo ? tInfo.image : LOCAL_TIERS[1].image,
           lives: MULTI_MAX_LIVES,
           score: 0,
           combo: 0,
