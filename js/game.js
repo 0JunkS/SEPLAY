@@ -2,7 +2,9 @@
   const SHAPE_TYPES = ["circle", "triangle", "diamond", "pentagon"];
   const MAX_LIVES = 5;
   const NOTES_PER_BOSS = 14;
-  const HOLD_NOTE_PROBABILITY = 0.36;
+  const HOLD_NOTE_PROBABILITY = 0.42;
+  const CURVED_HOLD_CHANCE = 0.34;
+  const TWOCURVE_HOLD_CHANCE = 0.28;
   const MAX_NON_HOLD_STREAK = 3;
   const DUAL_NOTE_PROBABILITY = 0.24; // Chance to spawn 1 left-side (0|1) + 1 right-side (2|3) note together
   const SPEED_RAMP_DURATION_MS = 120000;
@@ -322,6 +324,7 @@
       this.ripples = [];
       this.feedbacks = [];
       this.heldKeys = new Set();
+      this.activePointers = new Map();
 
       this.nextSpawnAt = 0;
       this.notesSinceBoss = 0;
@@ -349,6 +352,7 @@
 
       this.handleResize = this.resize.bind(this);
       this.handlePointerDown = this.onPointerDown.bind(this);
+      this.handlePointerMove = this.onPointerMove.bind(this);
       this.handlePointerUp = this.onPointerUp.bind(this);
       this.handleKeyDown = this.onKeyDown.bind(this);
       this.handleKeyUp = this.onKeyUp.bind(this);
@@ -500,6 +504,7 @@
       this.ripples = [];
       this.feedbacks = [];
       this.heldKeys.clear();
+      this.activePointers.clear();
 
       this.nextSpawnAt = 600;
       this.notesSinceBoss = 0;
@@ -525,6 +530,7 @@
       this.resize();
       window.addEventListener("resize", this.handleResize);
       this.canvas.addEventListener("pointerdown", this.handlePointerDown);
+      window.addEventListener("pointermove", this.handlePointerMove);
       window.addEventListener("pointerup", this.handlePointerUp);
       window.addEventListener("pointercancel", this.handlePointerUp);
       window.addEventListener("keydown", this.handleKeyDown);
@@ -557,8 +563,10 @@
         this.rafId = 0;
       }
       this.heldKeys.clear();
+      this.activePointers.clear();
       window.removeEventListener("resize", this.handleResize);
       this.canvas.removeEventListener("pointerdown", this.handlePointerDown);
+      window.removeEventListener("pointermove", this.handlePointerMove);
       window.removeEventListener("pointerup", this.handlePointerUp);
       window.removeEventListener("pointercancel", this.handlePointerUp);
       window.removeEventListener("keydown", this.handleKeyDown);
@@ -622,9 +630,63 @@
         return;
       }
 
-      const isDual = this.random() < DUAL_NOTE_PROBABILITY;
+      const isHold =
+        this.nonHoldStreak >= MAX_NON_HOLD_STREAK ||
+        this.random() < HOLD_NOTE_PROBABILITY;
+      this.nonHoldStreak = isHold ? 0 : this.nonHoldStreak + 1;
+
+      let holdKind = "none";
+      if (isHold) {
+        const kindRoll = this.random();
+        if (kindRoll < CURVED_HOLD_CHANCE) {
+          holdKind = "curved";
+        } else if (kindRoll < CURVED_HOLD_CHANCE + TWOCURVE_HOLD_CHANCE) {
+          holdKind = "twocurve";
+        } else {
+          holdKind = "straight";
+        }
+      }
+
+      const allowDual = !isHold || holdKind === "straight";
+      const isDual = allowDual && this.random() < DUAL_NOTE_PROBABILITY;
       let lanes;
-      if (isDual) {
+      let lanePath = null;
+      let bendRatio = 0;
+      let bendEndRatio = 0;
+
+      if (holdKind === "curved") {
+        // Smooth curve across 2 or max 3 lanes (e.g., 1->2->3, 4->3->2, 1->2->1)
+        const span = this.random() < 0.62 ? 3 : 2;
+        if (span === 3) {
+          const arcRoll = this.random();
+          if (arcRoll < 0.78) {
+            const start = Math.floor(this.random() * 2); // 0 or 1
+            const goRight = this.random() < 0.5;
+            lanePath = goRight ? [start, start + 1, start + 2] : [start + 2, start + 1, start];
+          } else {
+            const start = Math.floor(this.random() * 4);
+            const mid = start === 0 ? 1 : start === 3 ? 2 : this.random() < 0.5 ? start + 1 : start - 1;
+            lanePath = [start, mid, start];
+          }
+        } else {
+          const start = Math.floor(this.random() * 4);
+          const next = start === 0 ? 1 : start === 3 ? 2 : this.random() < 0.5 ? start + 1 : start - 1;
+          lanePath = [start, next];
+        }
+        this.lastLane = lanePath[lanePath.length - 1];
+        lanes = [{ lane: lanePath[0], spawnOffsetXFactor: 0 }];
+      } else if (holdKind === "twocurve") {
+        // Straight -> one crisp single bend to adjacent lane -> either quick release or short hold
+        let start = Math.floor(this.random() * 4);
+        if (start === this.lastLane && this.random() < 0.5) {
+          start = (start + 1 + Math.floor(this.random() * 3)) % 4;
+        }
+        const dir = start === 0 ? 1 : start === 3 ? -1 : this.random() < 0.5 ? -1 : 1;
+        const end = start + dir;
+        lanePath = [start, end];
+        this.lastLane = end;
+        lanes = [{ lane: start, spawnOffsetXFactor: 0 }];
+      } else if (isDual) {
         const leftLane = Math.floor(this.random() * 2); // 0 or 1
         const rightLane = 2 + Math.floor(this.random() * 2); // 2 or 3
         lanes = [
@@ -644,26 +706,53 @@
       const pauseStart = elapsed + timings.fallToPauseMs;
       const dashStart = pauseStart + timings.pauseMs;
       const alignAt = dashStart + timings.dashMs;
-      const isHold =
-        this.nonHoldStreak >= MAX_NON_HOLD_STREAK ||
-        this.random() < HOLD_NOTE_PROBABILITY;
-      this.nonHoldStreak = isHold ? 0 : this.nonHoldStreak + 1;
-      const holdDurationMs = isHold
-        ? Math.max(
-            380,
-            Math.round((640 + this.random() * 260) / (1 + 0.45 * timings.intensity))
-          )
-        : 0;
+
+      let holdDurationMs = 0;
+      if (holdKind === "curved") {
+        const isThreeLane = lanePath.length >= 3;
+        holdDurationMs = isThreeLane
+          ? Math.max(580, Math.round((860 + this.random() * 240) / (1 + 0.35 * timings.intensity)))
+          : Math.max(460, Math.round((680 + this.random() * 200) / (1 + 0.38 * timings.intensity)));
+      } else if (holdKind === "twocurve") {
+        const quickReleaseAfterBend = this.random() < 0.5;
+        if (quickReleaseAfterBend) {
+          bendRatio = 0.52;
+          bendEndRatio = 0.72;
+          holdDurationMs = Math.max(
+            430,
+            Math.round((620 + this.random() * 140) / (1 + 0.38 * timings.intensity))
+          );
+        } else {
+          bendRatio = 0.28;
+          bendEndRatio = 0.42;
+          holdDurationMs = Math.max(
+            600,
+            Math.round((860 + this.random() * 220) / (1 + 0.35 * timings.intensity))
+          );
+        }
+      } else if (isHold) {
+        holdDurationMs = Math.max(
+          380,
+          Math.round((640 + this.random() * 260) / (1 + 0.45 * timings.intensity))
+        );
+      }
+
       const releaseAt = alignAt + holdDurationMs;
       const releaseEarlyWindowMs = isHold ? Math.max(255, timings.hitWindowMs + 50) : 0;
       const releaseLateWindowMs = isHold ? Math.max(295, timings.hitWindowMs + 90) : 0;
 
       for (let idx = 0; idx < lanes.length; idx += 1) {
         const { lane, spawnOffsetXFactor } = lanes[idx];
+        const notePath = lanePath ? [...lanePath] : [lane];
         const shape = SHAPE_TYPES[Math.floor(this.random() * SHAPE_TYPES.length)];
         this.notes.push({
           shape,
           lane,
+          endLane: notePath[notePath.length - 1],
+          lanePath: notePath,
+          holdKind,
+          bendRatio,
+          bendEndRatio,
           spawnOffsetXFactor,
           isHold,
           holdDurationMs,
@@ -722,7 +811,10 @@
         if (typeof predicate === "function" && !predicate(note)) continue;
 
         const { tHead } = this.getNoteTimeBounds(note, elapsed);
-        const pos = this.getNotePosition(note, tHead, metrics);
+        const pos =
+          note.state === "holding"
+            ? { x: this.getHoldCursorX(note, elapsed, metrics), y: metrics.targetY }
+            : this.getNotePosition(note, tHead, metrics);
         this.triggerJudgment("REMOVE", pos.x, pos.y, elapsed);
         this.ripples.push({
           x: pos.x,
@@ -809,12 +901,45 @@
             if (!this.running) return;
           }
         } else if (note.state === "holding") {
+          const cursorX = this.getHoldCursorX(note, elapsed, metrics);
+          if (note.holdKind === "curved" || note.holdKind === "twocurve") {
+            const validNow = this.isHoldTrackingValid(note, elapsed, metrics);
+            if (validNow && note.holdInput) {
+              note.holdInput.lastValidAt = elapsed;
+            } else if (note.holdInput) {
+              const inReleaseGrace =
+                note.holdInput.type === "key" &&
+                this.heldKeys.size === 0 &&
+                elapsed >= note.releaseAt - note.releaseEarlyWindowMs * 0.85;
+              if (inReleaseGrace) {
+                this.releaseHoldNote(note, elapsed);
+                if (!this.running) return;
+                continue;
+              }
+              if (elapsed - (note.holdInput.lastValidAt || note.holdStartAt) > 185) {
+                note.state = "missed";
+                note.holdMissedAt = elapsed;
+                note.outlineFadeStart = elapsed;
+                note.holdInput = null;
+                this.triggerJudgment(
+                  "MISS",
+                  cursorX,
+                  metrics.targetY - metrics.shapeRadius * 1.38,
+                  elapsed
+                );
+                this.applyMiss();
+                if (!this.running) return;
+                continue;
+              }
+            }
+          }
+
           if (elapsed - note.lastHoldPulseAt >= 180 && elapsed < note.releaseAt) {
             note.lastHoldPulseAt = elapsed;
             this.addScore(15);
             this.emitHud();
             this.ripples.push({
-              x: metrics.laneX[note.lane],
+              x: cursorX,
               y: metrics.targetY,
               color: SHAPE_PALETTE[note.shape].outline,
               radius: metrics.shapeRadius * 1.3,
@@ -828,7 +953,7 @@
             note.holdInput = null;
             this.triggerJudgment(
               "MISS",
-              metrics.laneX[note.lane],
+              cursorX,
               metrics.targetY - metrics.shapeRadius * 1.38,
               elapsed
             );
@@ -840,8 +965,10 @@
             this.notes.splice(i, 1);
           }
         } else if (note.state === "missed") {
-          const { tTail } = this.getNoteTimeBounds(note, elapsed);
-          const tailPos = this.getNotePosition(note, tTail, metrics);
+          const isPathNote = note.holdKind === "curved" || note.holdKind === "twocurve";
+          const tailPos = isPathNote
+            ? this.getPathSlicePosition(note, 1, elapsed, metrics)
+            : this.getNotePosition(note, this.getNoteTimeBounds(note, elapsed).tTail, metrics);
           if (tailPos.y > metrics.h + metrics.shapeRadius * 2.2) {
             this.notes.splice(i, 1);
           }
@@ -883,25 +1010,112 @@
       }
     }
 
-    getNotePosition(note, elapsed, metrics) {
+    getNoteProgress(note, elapsed) {
+      if (!note.isHold || note.holdDurationMs <= 0) return 0;
+      return Math.max(0, Math.min(1, (elapsed - note.alignAt) / note.holdDurationMs));
+    }
+
+    getNoteLaneFloat(note, progress) {
+      const u = Math.max(0, Math.min(1, progress));
+      const path = note.lanePath;
+      if (!note.isHold || note.holdKind === "straight" || !path || path.length <= 1) {
+        return note.lane;
+      }
+      if (note.holdKind === "twocurve") {
+        const l0 = path[0];
+        const l1 = path[1];
+        if (u <= note.bendRatio) return l0;
+        if (u < note.bendEndRatio) {
+          const p = (u - note.bendRatio) / Math.max(0.001, note.bendEndRatio - note.bendRatio);
+          return l0 + (l1 - l0) * p;
+        }
+        return l1;
+      }
+      // Smooth quintic C2 curved path across 2 or 3 lanes
+      const smoother = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+      if (path.length === 2 || (path[1] - path[0]) * (path[2] - path[1]) > 0) {
+        return path[0] + (path[path.length - 1] - path[0]) * smoother(u);
+      }
+      if (u <= 0.5) {
+        return path[0] + (path[1] - path[0]) * smoother(u * 2);
+      }
+      return path[1] + (path[2] - path[1]) * smoother((u - 0.5) * 2);
+    }
+
+    laneFloatToX(laneFloat, metrics) {
+      const clamped = Math.max(0, Math.min(3, laneFloat));
+      const idx = Math.min(2, Math.floor(clamped));
+      const frac = clamped - idx;
+      return metrics.laneX[idx] + (metrics.laneX[idx + 1] - metrics.laneX[idx]) * frac;
+    }
+
+    getHoldCursorX(note, elapsed, metrics) {
+      return this.laneFloatToX(this.getNoteLaneFloat(note, this.getNoteProgress(note, elapsed)), metrics);
+    }
+
+    getNoteYAtTime(note, t, metrics) {
       const startY = -metrics.shapeRadius * 1.4;
-      const pauseY = metrics.pauseY;
+      const targetY = metrics.targetY;
+      // Constant vertical velocity from spawn to target so ribbon length never shrinks past mid-screen
+      const totalFallMs = Math.max(1, note.alignAt - note.spawnAt);
+      const p = (t - note.spawnAt) / totalFallMs;
+      return startY + (targetY - startY) * p;
+    }
+
+    getPathSlicePosition(note, sliceProgress, elapsed, metrics) {
+      const u = Math.max(0, Math.min(1, sliceProgress));
+      const baseTime =
+        note.state === "missed" && note.holdMissedAt > 0
+          ? note.alignAt + (elapsed - note.holdMissedAt)
+          : elapsed;
+      const tEff = baseTime - u * note.holdDurationMs;
+      return {
+        x: this.laneFloatToX(this.getNoteLaneFloat(note, u), metrics),
+        y: this.getNoteYAtTime(note, tEff, metrics),
+      };
+    }
+
+    isKeyTrackingCurve(note, expectedLane, progress) {
+      const tol = progress >= 0.72 ? 0.75 : 0.96;
+      for (const code of this.heldKeys) {
+        const kLane = this.laneKeyMap[code];
+        if (kLane === undefined) continue;
+        if (Math.abs(kLane - expectedLane) <= tol) return true;
+        if (progress < 0.22 && kLane === note.lanePath[0]) return true;
+        if (progress >= 0.6 && kLane === note.endLane) return true;
+      }
+      return false;
+    }
+
+    isHoldTrackingValid(note, elapsed, metrics) {
+      if (!note.holdInput) return false;
+      const progress = this.getNoteProgress(note, elapsed);
+      if (note.holdInput.type === "pointer") {
+        const ptr = this.activePointers.get(note.holdInput.pointerId);
+        if (!ptr) return false;
+        const cursorX = this.getHoldCursorX(note, elapsed, metrics);
+        const trackTol = Math.max(metrics.playWidth * 0.28, metrics.shapeRadius * 2.45);
+        return Math.abs(ptr.x - cursorX) <= trackTol;
+      }
+      if (note.holdInput.type === "key") {
+        const expectedLane = this.getNoteLaneFloat(note, progress);
+        return this.isKeyTrackingCurve(note, expectedLane, progress);
+      }
+      return true;
+    }
+
+    getNotePosition(note, elapsed, metrics) {
+      if (note.holdKind === "curved" || note.holdKind === "twocurve") {
+        return this.getPathSlicePosition(note, 0, elapsed, metrics);
+      }
       const startX = metrics.centerX + (note.spawnOffsetXFactor || 0) * metrics.shapeRadius;
       const targetX = metrics.laneX[note.lane];
-      const targetY = metrics.targetY;
-
-      if (elapsed < note.pauseStart) {
-        const p = (elapsed - note.spawnAt) / note.fallToPauseMs;
-        return {
-          x: startX,
-          y: startY + (pauseY - startY) * p,
-        };
-      }
-
-      const p = (elapsed - note.dashStart) / note.dashMs;
+      const totalFallMs = Math.max(1, note.alignAt - note.spawnAt);
+      const pX = Math.max(0, Math.min(1, (elapsed - note.spawnAt) / totalFallMs));
+      const easeX = pX * pX * (3 - 2 * pX);
       return {
-        x: startX + (targetX - startX) * p,
-        y: pauseY + (targetY - pauseY) * p,
+        x: startX + (targetX - startX) * easeX,
+        y: this.getNoteYAtTime(note, elapsed, metrics),
       };
     }
 
@@ -930,7 +1144,7 @@
         note.state = "holding";
         note.holdStartAt = elapsed;
         note.lastHoldPulseAt = elapsed;
-        note.holdInput = holdInput;
+        note.holdInput = holdInput ? { ...holdInput, lastValidAt: elapsed } : null;
         this.hits += 1;
         this.combo += 1;
         if (this.combo > this.maxCombo) this.maxCombo = this.combo;
@@ -956,7 +1170,7 @@
     releaseHoldNote(note, elapsed) {
       if (!note || note.state !== "holding") return;
       const metrics = this.getLayoutMetrics();
-      const targetX = metrics.laneX[note.lane];
+      const targetX = this.getHoldCursorX(note, elapsed, metrics);
       const targetY = metrics.targetY;
       const feedbackY = targetY - metrics.shapeRadius * 1.38;
       note.holdInput = null;
@@ -1002,6 +1216,7 @@
       const rect = this.canvas.getBoundingClientRect();
       const px = event.clientX - rect.left;
       const py = event.clientY - rect.top;
+      this.activePointers.set(event.pointerId, { x: px, y: py });
       const elapsed = performance.now() - this.startPerf;
       const metrics = this.getLayoutMetrics();
 
@@ -1083,7 +1298,17 @@
       }
     }
 
+    onPointerMove(event) {
+      if (!this.running || !this.activePointers.has(event.pointerId)) return;
+      const rect = this.canvas.getBoundingClientRect();
+      this.activePointers.set(event.pointerId, {
+        x: event.clientX - rect.left,
+        y: event.clientY - rect.top,
+      });
+    }
+
     onPointerUp(event) {
+      this.activePointers.delete(event.pointerId);
       if (!this.running) return;
       const elapsed = performance.now() - this.startPerf;
       for (let i = 0; i < this.notes.length; i += 1) {
@@ -1109,6 +1334,23 @@
 
       const elapsed = performance.now() - this.startPerf;
       const metrics = this.getLayoutMetrics();
+
+      // Update active curved/twocurve hold tracking when pressing next lane key
+      for (let i = 0; i < this.notes.length; i += 1) {
+        const holdNote = this.notes[i];
+        if (
+          holdNote.state === "holding" &&
+          holdNote.holdInput &&
+          holdNote.holdInput.type === "key" &&
+          (holdNote.holdKind === "curved" || holdNote.holdKind === "twocurve")
+        ) {
+          const prog = this.getNoteProgress(holdNote, elapsed);
+          const expected = this.getNoteLaneFloat(holdNote, prog);
+          if (Math.abs(lane - expected) <= 1.05 || lane === holdNote.endLane) {
+            holdNote.holdInput.lastValidAt = elapsed;
+          }
+        }
+      }
 
       let bestNote = null;
       let bestDelta = Infinity;
@@ -1147,12 +1389,22 @@
       const elapsed = performance.now() - this.startPerf;
       for (let i = 0; i < this.notes.length; i += 1) {
         const note = this.notes[i];
-        if (
-          note.state === "holding" &&
-          note.holdInput &&
-          note.holdInput.type === "key" &&
-          note.holdInput.lane === lane
-        ) {
+        if (note.state !== "holding" || !note.holdInput || note.holdInput.type !== "key") {
+          continue;
+        }
+        if (note.holdKind === "curved" || note.holdKind === "twocurve") {
+          const progress = this.getNoteProgress(note, elapsed);
+          const expectedLane = this.getNoteLaneFloat(note, progress);
+          if (this.isKeyTrackingCurve(note, expectedLane, progress)) {
+            note.holdInput.lastValidAt = elapsed;
+            continue;
+          }
+          if (elapsed >= note.releaseAt - note.releaseEarlyWindowMs * 0.85) {
+            this.releaseHoldNote(note, elapsed);
+          }
+          continue;
+        }
+        if (note.holdInput.lane === lane) {
           this.releaseHoldNote(note, elapsed);
         }
       }
@@ -1160,6 +1412,7 @@
 
     onBlur() {
       this.heldKeys.clear();
+      this.activePointers.clear();
       if (!this.running) return;
       const elapsed = performance.now() - this.startPerf;
       for (let i = 0; i < this.notes.length; i += 1) {
@@ -1170,24 +1423,72 @@
     }
 
     drawHoldNote(ctx, note, elapsed, metrics, shapeAlpha, shapeScale) {
-      const { tHead, tTail } = this.getNoteTimeBounds(note, elapsed);
-      const posHead = this.getNotePosition(note, tHead, metrics);
-      const posTail = this.getNotePosition(note, tTail, metrics);
       const palette = SHAPE_PALETTE[note.shape];
+      const isPathNote = note.holdKind === "curved" || note.holdKind === "twocurve";
+      let posHead;
+      let posTail;
+      let points = [];
 
-      if (tHead - tTail > 4) {
-        const steps = 18;
-        const points = [];
-        for (let s = 0; s <= steps; s += 1) {
-          const t = tTail + ((tHead - tTail) * s) / steps;
-          points.push(this.getNotePosition(note, t, metrics));
+      if (isPathNote) {
+        const uStart =
+          note.state === "holding"
+            ? this.getNoteProgress(note, elapsed)
+            : note.state === "fading_hit"
+            ? 1
+            : 0;
+        const sampleTime = note.state === "fading_hit" ? note.fadeStart : elapsed;
+
+        if (note.holdKind === "twocurve") {
+          const knots = [uStart, note.bendRatio, note.bendEndRatio, 1]
+            .filter((u) => u >= uStart - 1e-4)
+            .sort((a, b) => a - b);
+          const deduped = [];
+          for (let k = 0; k < knots.length; k += 1) {
+            if (deduped.length === 0 || Math.abs(knots[k] - deduped[deduped.length - 1]) > 0.002) {
+              deduped.push(knots[k]);
+            }
+          }
+          points = deduped.map((u) => this.getPathSlicePosition(note, u, sampleTime, metrics));
+        } else {
+          const steps = 64;
+          for (let s = 0; s <= steps; s += 1) {
+            const u = uStart + ((1 - uStart) * s) / steps;
+            points.push(this.getPathSlicePosition(note, u, sampleTime, metrics));
+          }
         }
 
+        posHead = points[0] || this.getPathSlicePosition(note, uStart, sampleTime, metrics);
+        posTail = points[points.length - 1] || posHead;
+      } else {
+        const { tHead, tTail } = this.getNoteTimeBounds(note, elapsed);
+        posHead = this.getNotePosition(note, tHead, metrics);
+        posTail = this.getNotePosition(note, tTail, metrics);
+        if (tHead - tTail > 4) {
+          const steps = 24;
+          for (let s = 0; s <= steps; s += 1) {
+            const t = tTail + ((tHead - tTail) * s) / steps;
+            points.push(this.getNotePosition(note, t, metrics));
+          }
+        }
+      }
+
+      if (points.length >= 2) {
+        const useSmoothCurve = note.holdKind !== "twocurve" && points.length >= 4;
         const traceBodyPath = () => {
           ctx.beginPath();
           ctx.moveTo(points[0].x, points[0].y);
-          for (let s = 1; s < points.length; s += 1) {
-            ctx.lineTo(points[s].x, points[s].y);
+          if (useSmoothCurve) {
+            for (let s = 1; s < points.length - 1; s += 1) {
+              const midX = (points[s].x + points[s + 1].x) * 0.5;
+              const midY = (points[s].y + points[s + 1].y) * 0.5;
+              ctx.quadraticCurveTo(points[s].x, points[s].y, midX, midY);
+            }
+            const last = points[points.length - 1];
+            ctx.lineTo(last.x, last.y);
+          } else {
+            for (let s = 1; s < points.length; s += 1) {
+              ctx.lineTo(points[s].x, points[s].y);
+            }
           }
         };
 
@@ -1226,12 +1527,9 @@
       }
 
       if (note.state === "holding") {
-        const targetX = metrics.laneX[note.lane];
+        const targetX = this.getHoldCursorX(note, elapsed, metrics);
         const targetY = metrics.targetY;
-        const holdProgress = Math.max(
-          0,
-          Math.min(1, (elapsed - note.alignAt) / Math.max(1, note.holdDurationMs))
-        );
+        const holdProgress = this.getNoteProgress(note, elapsed);
         const inReleaseWindow = elapsed >= note.releaseAt - note.releaseEarlyWindowMs * 0.7;
 
         ctx.save();
@@ -1343,7 +1641,14 @@
       // Render notes & sudden outlines
       for (let i = 0; i < this.notes.length; i += 1) {
         const note = this.notes[i];
-        const targetX = metrics.laneX[note.lane];
+        const targetX =
+          note.isHold && note.state === "holding"
+            ? this.getHoldCursorX(note, elapsed, metrics)
+            : note.isHold && note.state === "fading_hit" && note.endLane !== undefined
+            ? metrics.laneX[note.endLane]
+            : note.isHold && note.state === "missed" && note.holdMissedAt > 0
+            ? this.getHoldCursorX(note, note.holdMissedAt, metrics)
+            : metrics.laneX[note.lane];
         const targetY = metrics.targetY;
 
         if (elapsed >= note.pauseStart) {
