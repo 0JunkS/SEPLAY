@@ -57,13 +57,13 @@ function createSeededRng(seed) {
 
 function getEndlessTimingsForAi(elapsedMs) {
   const intensity = Math.min(1, Math.max(0, elapsedMs / 120000));
-  const speedMultiplier = Math.min(1.95, 1 + 0.95 * intensity);
+  const speedMultiplier = Math.min(1.72, 1 + 0.72 * intensity);
   return {
     intensity,
-    fallToPauseMs: Math.max(200, Math.round(420 / speedMultiplier)),
+    fallToPauseMs: Math.max(235, Math.round(465 / speedMultiplier)),
     pauseMs: 0,
-    dashMs: Math.max(225, Math.round(460 / speedMultiplier)),
-    spawnIntervalMs: Math.max(360, Math.round(760 / speedMultiplier)),
+    dashMs: Math.max(260, Math.round(505 / speedMultiplier)),
+    spawnIntervalMs: Math.max(415, Math.round(820 / speedMultiplier)),
   };
 }
 

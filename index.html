@@ -143,6 +143,41 @@
         </div>
       </section>
 
+      <!-- ==================== RANKED TIER CHART SCREEN ==================== -->
+      <section class="screen" id="screen-ranked" data-screen="ranked" aria-label="랭킹전 티어표 화면" hidden>
+        <header class="subscreen-topbar">
+          <button type="button" class="back-btn" data-action="back" aria-label="이전 화면으로 돌아가기">
+            <svg viewBox="0 0 24 24" class="back-btn__icon" aria-hidden="true">
+              <path d="M19 12H6M11 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.8"
+                stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+
+          <div class="topbar-right-controls">
+            <button type="button" class="floating-sound-btn" data-sound-toggle aria-label="배경음악 켜기/끄기"
+              aria-pressed="false">
+              <span class="sound-toggle-label">BGM ON</span>
+            </button>
+
+            <button type="button" class="settings-icon-btn" data-open-settings aria-label="키 설정 창 열기">
+              <img src="./assets/icon-settings.png" alt="설정" class="settings-icon-btn__img" draggable="false" />
+            </button>
+          </div>
+        </header>
+
+        <div class="ranked-layout" role="region" aria-label="랭킹전 티어표">
+          <div class="ranked-chart-wrap">
+            <img src="./assets/tier-chart.png" alt="Ranked TIERS (브론즈, 실버, 골드, 다이아, SE)" class="ranked-chart-img"
+              draggable="false" />
+          </div>
+
+          <button type="button" class="login-action-btn login-action-btn--primary ranked-start-btn"
+            id="ranked-start-match-btn">
+            랭킹전 매칭 시작
+          </button>
+        </div>
+      </section>
+
       <!-- ==================== 1v1 MULTIPLAYER LOBBY SCREEN ==================== -->
       <section class="screen" id="screen-multi" data-screen="multi" aria-label="1대1 멀티플레이 매칭 화면" hidden>
         <header class="subscreen-topbar">
@@ -375,8 +410,40 @@
             </div>
           </div>
         </div>
+
+        <!-- Ranked Tier Promotion Celebration Overlay -->
+        <div class="tier-promo-overlay" id="tier-promo-overlay" role="dialog" aria-modal="true"
+          aria-labelledby="tier-promo-title" hidden>
+          <div class="tier-promo-rays" aria-hidden="true"></div>
+          <div class="tier-promo-stage">
+            <span class="tier-promo-badge" id="tier-promo-badge">TIER PROMOTION!</span>
+            <div class="tier-promo-emblem-wrap">
+              <div class="tier-promo-flash-ring" aria-hidden="true"></div>
+              <div class="tier-promo-sparks" aria-hidden="true">
+                <span></span><span></span><span></span><span></span>
+                <span></span><span></span><span></span><span></span>
+              </div>
+              <div class="tier-promo-old" id="tier-promo-old">
+                <img id="tier-promo-old-img" class="tier-promo-emblem__img" alt="이전 티어" hidden />
+                <span id="tier-promo-old-fallback" class="tier-promo-emblem__fallback" hidden>?</span>
+              </div>
+              <div class="tier-promo-new" id="tier-promo-new">
+                <img id="tier-promo-new-img" class="tier-promo-emblem__img" alt="새 티어" />
+              </div>
+            </div>
+            <h2 class="tier-promo-title" id="tier-promo-title">승급 축하합니다!</h2>
+            <p class="tier-promo-route" id="tier-promo-route">브론즈 → 실버</p>
+            <p class="tier-promo-rp" id="tier-promo-rp">+45 RP · 1,045 RP</p>
+            <button type="button" class="result-btn result-btn--primary tier-promo-confirm-btn"
+              id="tier-promo-confirm-btn">
+              확인
+            </button>
+          </div>
+        </div>
       </section>
 
+      <audio id="bgm-lobby-audio" src="./assets/lobby-bgm.mp3?v=20261206" preload="auto" loop></audio>
+      <audio id="bgm-shop-audio" src="./assets/shop-bgm.mp3?v=20261206" preload="auto" loop></audio>
       <audio id="bgm-audio" src="./assets/bgm.mp3?v=20261206" preload="auto" loop></audio>
 
       <!-- ==================== GOOGLE LOGIN SCREEN (Reserved Container) ==================== -->

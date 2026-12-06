@@ -5,6 +5,7 @@
     "play",
     "mode",
     "multi-mode",
+    "ranked",
     "multi",
     "settings",
     "login",
@@ -78,7 +79,21 @@
   });
 
   const storeGrid = document.getElementById("store-items-grid");
+  const bgmLobbyAudio = document.getElementById("bgm-lobby-audio");
+  const bgmShopAudio = document.getElementById("bgm-shop-audio");
   const bgmAudio = document.getElementById("bgm-audio");
+
+  const rankedStartMatchBtn = document.getElementById("ranked-start-match-btn");
+
+  const tierPromoOverlay = document.getElementById("tier-promo-overlay");
+  const tierPromoBadge = document.getElementById("tier-promo-badge");
+  const tierPromoOldImg = document.getElementById("tier-promo-old-img");
+  const tierPromoOldFallback = document.getElementById("tier-promo-old-fallback");
+  const tierPromoNewImg = document.getElementById("tier-promo-new-img");
+  const tierPromoTitle = document.getElementById("tier-promo-title");
+  const tierPromoRoute = document.getElementById("tier-promo-route");
+  const tierPromoRp = document.getElementById("tier-promo-rp");
+  const tierPromoConfirmBtn = document.getElementById("tier-promo-confirm-btn");
 
   const playPercentileText = document.getElementById("play-percentile-text");
   const playPercentileSub = document.getElementById("play-percentile-sub");
@@ -237,14 +252,41 @@
     });
   }
 
-  function ensureBgmPlaying() {
-    if (!bgmAudio) return;
-    bgmAudio.loop = true;
-    bgmAudio.volume = 0.72;
-    bgmAudio.muted = !soundEnabled;
-    if (!bgmAudio.paused) return;
+  function getBgmTracks() {
+    return [bgmLobbyAudio, bgmShopAudio, bgmAudio].filter(Boolean);
+  }
+
+  function getActiveBgmAudio(screenName = currentScreen) {
+    if (screenName === "store") return bgmShopAudio || bgmLobbyAudio || bgmAudio;
+    if (screenName === "game") return bgmAudio || bgmLobbyAudio;
+    return bgmLobbyAudio || bgmAudio;
+  }
+
+  function syncBgmForScreen(screenName = currentScreen, { restartGame = false } = {}) {
+    const activeTrack = getActiveBgmAudio(screenName);
+    if (!activeTrack) return;
+
+    getBgmTracks().forEach((track) => {
+      track.loop = true;
+      track.volume = 0.72;
+      track.muted = !soundEnabled;
+      if (track !== activeTrack) {
+        try {
+          if (!track.paused) track.pause();
+          if (track === bgmAudio) track.currentTime = 0;
+        } catch (_err) {}
+      }
+    });
+
+    if (restartGame && activeTrack === bgmAudio) {
+      try {
+        activeTrack.currentTime = 0;
+      } catch (_err) {}
+    }
+
+    if (!soundEnabled || !activeTrack.paused) return;
     try {
-      const playPromise = bgmAudio.play();
+      const playPromise = activeTrack.play();
       if (playPromise && typeof playPromise.catch === "function") {
         playPromise.catch(() => {});
       }
@@ -253,11 +295,17 @@
     }
   }
 
+  function ensureBgmPlaying() {
+    syncBgmForScreen(currentScreen);
+  }
+
   function toggleSound() {
     soundEnabled = !soundEnabled;
-    if (bgmAudio) {
-      bgmAudio.muted = !soundEnabled;
-      if (soundEnabled) ensureBgmPlaying();
+    getBgmTracks().forEach((track) => {
+      track.muted = !soundEnabled;
+    });
+    if (soundEnabled) {
+      syncBgmForScreen(currentScreen);
     }
     if (gameEngine) {
       gameEngine.sound.setEnabled(soundEnabled);
@@ -268,7 +316,8 @@
   function unlockBgmOnFirstGesture() {
     const handler = () => {
       ensureBgmPlaying();
-      if (bgmAudio && !bgmAudio.paused) {
+      const activeTrack = getActiveBgmAudio(currentScreen);
+      if (activeTrack && !activeTrack.paused) {
         window.removeEventListener("pointerdown", handler);
         window.removeEventListener("keydown", handler);
       }
@@ -598,6 +647,118 @@
     }
   }
 
+  const TIER_ORDER = ["bronze", "silver", "gold", "diamond", "se"];
+
+  function openRankedScreen() {
+    multiQueueType = "ranked";
+    showScreen("ranked");
+    refreshRankedProfile();
+  }
+
+  function isTierPromotion(rankedUpdate) {
+    if (!rankedUpdate || !rankedUpdate.after || !rankedUpdate.after.tier) return false;
+    if (rankedUpdate.justPlaced) return true;
+    const beforeTier = rankedUpdate.before && rankedUpdate.before.tier;
+    if (!beforeTier) return true;
+    return TIER_ORDER.indexOf(rankedUpdate.after.tier) > TIER_ORDER.indexOf(beforeTier);
+  }
+
+  function playPromotionFanfare(isSeTier = false) {
+    if (!soundEnabled) return;
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    try {
+      const ctx = new AudioCtx();
+      const notes = isSeTier
+        ? [523.25, 659.25, 783.99, 1046.5, 1318.51]
+        : [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, idx) => {
+        const startAt = ctx.currentTime + 0.56 + idx * 0.095;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = idx === notes.length - 1 ? "triangle" : "sine";
+        osc.frequency.setValueAtTime(freq, startAt);
+        gain.gain.setValueAtTime(0.001, startAt);
+        gain.gain.exponentialRampToValueAtTime(0.11, startAt + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, startAt + (idx === notes.length - 1 ? 0.55 : 0.24));
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(startAt);
+        osc.stop(startAt + 0.6);
+      });
+    } catch (_err) {}
+  }
+
+  function hideTierPromotionOverlay() {
+    if (!tierPromoOverlay) return;
+    tierPromoOverlay.hidden = true;
+    tierPromoOverlay.classList.remove("tier-promo-overlay--active", "tier-promo-overlay--se");
+  }
+
+  function showTierPromotionAnimation(rankedUpdate) {
+    if (!tierPromoOverlay || !rankedUpdate || !rankedUpdate.after) return;
+    const before = rankedUpdate.before || {};
+    const after = rankedUpdate.after;
+    const isSeTier = after.tier === "se";
+    const isPlacement = Boolean(rankedUpdate.justPlaced || !before.tier);
+
+    if (tierPromoOldImg && tierPromoOldFallback) {
+      if (!isPlacement && before.tierImage) {
+        tierPromoOldImg.src = before.tierImage;
+        tierPromoOldImg.hidden = false;
+        tierPromoOldFallback.hidden = true;
+      } else {
+        tierPromoOldImg.removeAttribute("src");
+        tierPromoOldImg.hidden = true;
+        tierPromoOldFallback.hidden = false;
+      }
+    }
+
+    if (tierPromoNewImg && after.tierImage) {
+      tierPromoNewImg.src = after.tierImage;
+    }
+
+    if (tierPromoBadge) {
+      tierPromoBadge.textContent = isSeTier
+        ? "HIGHEST TIER ACHIEVED!"
+        : isPlacement
+        ? "PLACEMENT COMPLETE!"
+        : "TIER PROMOTION!";
+    }
+
+    if (tierPromoTitle) {
+      tierPromoTitle.textContent = isSeTier
+        ? "최고 티어 SE 달성!"
+        : isPlacement
+        ? `${after.tierName} 티어 배정!`
+        : `${after.tierName} 승급!`;
+    }
+
+    if (tierPromoRoute) {
+      const fromLabel = !isPlacement && before.tierName ? before.tierName : "배치고사";
+      tierPromoRoute.textContent = `${fromLabel} → ${after.tierName}`;
+    }
+
+    if (tierPromoRp) {
+      const deltaStr =
+        rankedUpdate.rpDelta > 0
+          ? `+${rankedUpdate.rpDelta} RP · `
+          : rankedUpdate.rpDelta < 0
+          ? `${rankedUpdate.rpDelta} RP · `
+          : "";
+      tierPromoRp.textContent = `${deltaStr}${(after.rp || 0).toLocaleString()} RP`;
+    }
+
+    tierPromoOverlay.classList.remove("tier-promo-overlay--active", "tier-promo-overlay--se");
+    if (isSeTier) {
+      tierPromoOverlay.classList.add("tier-promo-overlay--se");
+    }
+    tierPromoOverlay.hidden = false;
+    void tierPromoOverlay.offsetWidth;
+    tierPromoOverlay.classList.add("tier-promo-overlay--active");
+    playPromotionFanfare(isSeTier);
+  }
+
   async function refreshRankedProfile() {
     try {
       const profile = await fetchJsonSafely(
@@ -905,6 +1066,11 @@
 
     if (gameRetryBtn) gameRetryBtn.textContent = "다시 매칭";
     if (gameResultOverlay) gameResultOverlay.hidden = false;
+    if (match.queueType === "ranked" && isTierPromotion(rankedUpdate)) {
+      showTierPromotionAnimation(rankedUpdate);
+    } else {
+      hideTierPromotionOverlay();
+    }
   }
 
   function launchMultiplayerGame(match) {
@@ -914,14 +1080,15 @@
     multiState.lastSelfSlot = 0;
     activeMode = "multi";
 
-    ensureBgmPlaying();
     configureHudForMode("multi");
     renderMultiLeaderboard(match);
 
     pendingGameStart = true;
     if (gameResultOverlay) gameResultOverlay.hidden = true;
+    hideTierPromotionOverlay();
     showScreen("game");
     pendingGameStart = false;
+    syncBgmForScreen("game", { restartGame: true });
 
     gameEngine.start({
       bestScore: 0,
@@ -1283,16 +1450,18 @@
     if (!gameEngine) return;
     activeMode = "single";
     configureHudForMode("single");
-    ensureBgmPlaying();
     pendingGameStart = true;
     if (gameResultOverlay) gameResultOverlay.hidden = true;
+    hideTierPromotionOverlay();
     showScreen("game");
     pendingGameStart = false;
+    syncBgmForScreen("game", { restartGame: true });
     gameEngine.start({ bestScore, maxLives: 5, isMultiplayer: false });
   }
 
   function exitGameToPlay() {
     if (gameEngine) gameEngine.stop();
+    hideTierPromotionOverlay();
     if (activeMode === "multi") {
       sendMultiLeave(false);
       activeMode = "single";
@@ -1321,6 +1490,7 @@
     if (currentScreen === "game" && nextName !== "game" && gameEngine) {
       gameEngine.stop();
       if (gameResultOverlay) gameResultOverlay.hidden = true;
+      hideTierPromotionOverlay();
     }
 
     if (currentScreen === "settings" && nextName !== "settings") {
@@ -1362,9 +1532,12 @@
 
     const previousScreen = currentScreen;
     currentScreen = nextName;
+    syncBgmForScreen(nextName);
 
     if (nextName === "play") {
       refreshPlayRank();
+    } else if (nextName === "ranked") {
+      refreshRankedProfile();
     }
 
     if (updateHash) {
@@ -1398,9 +1571,13 @@
       showScreen("mode");
       return;
     }
+    if (currentScreen === "ranked") {
+      showScreen("multi-mode");
+      return;
+    }
     if (currentScreen === "multi") {
       sendMultiLeave(false);
-      showScreen("multi-mode");
+      showScreen(multiQueueType === "ranked" ? "ranked" : "multi-mode");
       return;
     }
     if (currentScreen === "game") {
@@ -1473,6 +1650,14 @@
 
   if (multiRankedBtn) {
     multiRankedBtn.addEventListener("click", () => {
+      ensureBgmPlaying();
+      openRankedScreen();
+    });
+  }
+
+  if (rankedStartMatchBtn) {
+    rankedStartMatchBtn.addEventListener("click", () => {
+      ensureBgmPlaying();
       startMultiMatchmaking("ranked");
     });
   }
@@ -1486,15 +1671,19 @@
   if (multiCancelBtn) {
     multiCancelBtn.addEventListener("click", () => {
       sendMultiLeave(false);
-      showScreen("multi-mode");
+      showScreen(multiQueueType === "ranked" ? "ranked" : "multi-mode");
     });
   }
 
   if (multiAbortBtn) {
     multiAbortBtn.addEventListener("click", () => {
       sendMultiLeave(false);
-      showScreen("multi-mode");
+      showScreen(multiQueueType === "ranked" ? "ranked" : "multi-mode");
     });
+  }
+
+  if (tierPromoConfirmBtn) {
+    tierPromoConfirmBtn.addEventListener("click", hideTierPromotionOverlay);
   }
 
   if (gameExitBtn) {
@@ -1606,6 +1795,24 @@
       submitScore: submitScoreToRender,
       getPlayerId: () => playerId,
       getApiBase: () => RENDER_API_BASE,
+      openRankedScreen,
+      previewPromotion: (fromTier = "bronze", toTier = "silver") => {
+        const fromInfo = LOCAL_TIERS.find((t) => t.key === fromTier) || null;
+        const toInfo = LOCAL_TIERS.find((t) => t.key === toTier) || LOCAL_TIERS[1];
+        showTierPromotionAnimation({
+          justPlaced: !fromInfo,
+          rpDelta: 45,
+          before: fromInfo
+            ? { tier: fromInfo.key, tierName: fromInfo.name, tierImage: fromInfo.image }
+            : { tier: null, tierName: "배치고사", tierImage: "" },
+          after: {
+            tier: toInfo.key,
+            tierName: toInfo.name,
+            tierImage: toInfo.image,
+            rp: Math.max(toInfo.minRp, 1000),
+          },
+        });
+      },
     },
     auth: {
       setUser: setAuthUser,

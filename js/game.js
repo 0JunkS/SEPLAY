@@ -6,7 +6,7 @@
   const MAX_NON_HOLD_STREAK = 3;
   const DUAL_NOTE_PROBABILITY = 0.24; // Chance to spawn 1 left-side (0|1) + 1 right-side (2|3) note together
   const SPEED_RAMP_DURATION_MS = 120000;
-  const MAX_SPEED_MULTIPLIER = 1.95;
+  const MAX_SPEED_MULTIPLIER = 1.72;
 
   // Judgment image slots: fill `src` here or call `SEPlay.game.setJudgmentImages({ PERFECT, GOOD, MISS, REMOVE })`
   const DEFAULT_JUDGMENT_ASSETS = {
@@ -281,11 +281,11 @@
     return {
       intensity,
       speedMultiplier,
-      fallToPauseMs: Math.max(200, Math.round(420 / speedMultiplier)),
+      fallToPauseMs: Math.max(235, Math.round(465 / speedMultiplier)),
       pauseMs: 0,
-      dashMs: Math.max(225, Math.round(460 / speedMultiplier)),
-      hitWindowMs: Math.max(150, Math.round(205 - 50 * intensity)),
-      spawnIntervalMs: Math.max(360, Math.round(760 / speedMultiplier)),
+      dashMs: Math.max(260, Math.round(505 / speedMultiplier)),
+      hitWindowMs: Math.max(195, Math.round(265 - 60 * intensity)),
+      spawnIntervalMs: Math.max(415, Math.round(820 / speedMultiplier)),
     };
   }
 
@@ -655,8 +655,8 @@
           )
         : 0;
       const releaseAt = alignAt + holdDurationMs;
-      const releaseEarlyWindowMs = isHold ? Math.max(210, timings.hitWindowMs + 45) : 0;
-      const releaseLateWindowMs = isHold ? Math.max(250, timings.hitWindowMs + 85) : 0;
+      const releaseEarlyWindowMs = isHold ? Math.max(255, timings.hitWindowMs + 50) : 0;
+      const releaseLateWindowMs = isHold ? Math.max(295, timings.hitWindowMs + 90) : 0;
 
       for (let idx = 0; idx < lanes.length; idx += 1) {
         const { lane, spawnOffsetXFactor } = lanes[idx];
@@ -796,7 +796,7 @@
       for (let i = this.notes.length - 1; i >= 0; i -= 1) {
         const note = this.notes[i];
         if (note.state === "active") {
-          if (elapsed > note.alignAt + note.hitWindowMs * 0.7) {
+          if (elapsed > note.alignAt + note.hitWindowMs * 0.78) {
             note.state = "missed";
             note.outlineFadeStart = elapsed;
             this.triggerJudgment(
@@ -821,7 +821,7 @@
               createdAt: elapsed,
             });
           }
-          if (elapsed > note.releaseAt + note.releaseLateWindowMs * 0.7) {
+          if (elapsed > note.releaseAt + note.releaseLateWindowMs * 0.78) {
             note.state = "missed";
             note.holdMissedAt = elapsed;
             note.outlineFadeStart = elapsed;
@@ -914,7 +914,7 @@
       const feedbackY = metrics.targetY - metrics.shapeRadius * 1.38;
       const accuracy = Math.max(0, 1 - delta / Math.max(1, note.hitWindowMs));
 
-      if (accuracy < 0.3) {
+      if (accuracy < 0.22) {
         note.state = "missed";
         note.holdMissedAt = note.isHold ? elapsed : 0;
         note.outlineFadeStart = elapsed;
@@ -923,7 +923,7 @@
         return false;
       }
 
-      const isPerfect = accuracy >= 0.8;
+      const isPerfect = accuracy >= 0.72;
       const judgment = isPerfect ? "PERFECT" : "GOOD";
 
       if (note.isHold) {
@@ -966,7 +966,7 @@
       const releaseDelta = Math.abs(elapsed - note.releaseAt);
       const accuracy = Math.max(0, 1 - releaseDelta / Math.max(1, releaseWindow));
 
-      if (accuracy < 0.3) {
+      if (accuracy < 0.22) {
         note.state = "missed";
         note.holdMissedAt = elapsed;
         note.outlineFadeStart = elapsed;
@@ -975,7 +975,7 @@
         return;
       }
 
-      const isPerfect = accuracy >= 0.8;
+      const isPerfect = accuracy >= 0.72;
 
       note.state = "fading_hit";
       note.fadeStart = elapsed;
