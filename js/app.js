@@ -221,7 +221,7 @@
 
   function loadBestScore() {
     try {
-      const raw = window.localStorage.getItem(BEST_SCORE_KEY);
+      const raw = window.localStorage.getItem(getAccountStorageKey(BEST_SCORE_KEY));
       const val = Number(raw);
       return Number.isFinite(val) && val > 0 ? Math.floor(val) : 0;
     } catch (_err) {
@@ -231,7 +231,10 @@
 
   function saveBestScore(value) {
     try {
-      window.localStorage.setItem(BEST_SCORE_KEY, String(Math.max(0, Math.floor(value))));
+      window.localStorage.setItem(
+        getAccountStorageKey(BEST_SCORE_KEY),
+        String(Math.max(0, Math.floor(value)))
+      );
     } catch (_err) {
       // Ignore storage errors
     }
@@ -240,17 +243,26 @@
   const guestPlayerId = getOrCreatePlayerId();
   let authUser = null;
   let playerId = guestPlayerId;
+
+  // Keep the browser cache isolated per Google account. The server remains the
+  // source of truth, while this cache lets the game start instantly offline.
+  function getAccountStorageKey(baseKey) {
+    const accountKey = authUser && authUser.uid ? `google_${authUser.uid}` : "guest";
+    return `${baseKey}_${accountKey}`;
+  }
+
   let bestScore = loadBestScore();
 
   function setAuthUser(user) {
     authUser = user && user.uid ? user : null;
     playerId = authUser ? `google_${authUser.uid}` : guestPlayerId;
 
-    if (authUser && bestScore > 0) {
-      submitScoreToRender(bestScore, 0);
-    } else if (currentScreen === "play") {
-      refreshPlayRank();
-    }
+    // Switch all cached game data at the same time as the player id. Do not
+    // upload the guest cache into a newly selected Google account.
+    bestScore = loadBestScore();
+    economyState = loadEconomyState();
+    multiState.rankedProfile = getLocalRankedProfile();
+    refreshPlayRank();
     refreshRankedProfile();
     refreshEconomyProfile();
   }
@@ -402,6 +414,7 @@
   }
 
   async function refreshPlayRank() {
+    const requestPlayerId = playerId;
     if (playPercentileSub) {
       playPercentileSub.textContent = "Render 순위 불러오는 중...";
     }
@@ -410,6 +423,7 @@
       const stats = await fetchJsonSafely(`${RENDER_API_BASE}/api/percentile?${qs}`, {
         cache: "no-store",
       });
+      if (requestPlayerId !== playerId) return null;
       renderRankDisplay(stats);
     } catch (_err) {
       renderRankDisplay(null);
@@ -418,6 +432,7 @@
 
   async function submitScoreToRender(score, maxCombo = 0) {
     if (!Number.isFinite(score) || score <= 0) return null;
+    const requestPlayerId = playerId;
     try {
       const stats = await fetchJsonSafely(`${RENDER_API_BASE}/api/scores`, {
         method: "POST",
@@ -429,6 +444,7 @@
           maxCombo: Math.floor(maxCombo || 0),
         }),
       });
+      if (requestPlayerId !== playerId) return null;
       if (stats) {
         renderRankDisplay(stats);
       }
@@ -479,7 +495,7 @@
   // ==================== COINS & STORE SKINS ====================
   function loadEconomyState() {
     try {
-      const raw = window.localStorage.getItem(ECONOMY_KEY);
+      const raw = window.localStorage.getItem(getAccountStorageKey(ECONOMY_KEY));
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === "object") {
@@ -501,7 +517,7 @@
 
   function saveEconomyState(state) {
     try {
-      window.localStorage.setItem(ECONOMY_KEY, JSON.stringify(state));
+      window.localStorage.setItem(getAccountStorageKey(ECONOMY_KEY), JSON.stringify(state));
     } catch (_err) {}
   }
 
@@ -545,12 +561,14 @@
   }
 
   async function refreshEconomyProfile() {
+    const requestPlayerId = playerId;
     renderStoreItems();
     try {
       const profile = await fetchJsonSafely(
         `${RENDER_API_BASE}/api/economy/profile?playerId=${encodeURIComponent(playerId)}`,
         { cache: "no-store" }
       );
+      if (requestPlayerId !== playerId) return null;
       if (profile) {
         mergeServerEconomy(profile);
       }
@@ -898,7 +916,7 @@
 
   function getLocalRankedProfile() {
     try {
-      const raw = window.localStorage.getItem(LOCAL_RANKED_KEY);
+      const raw = window.localStorage.getItem(getAccountStorageKey(LOCAL_RANKED_KEY));
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === "object") {
@@ -912,7 +930,7 @@
   function saveLocalRankedProfile(profile) {
     try {
       const clean = normalizeRankedProfile(profile);
-      window.localStorage.setItem(LOCAL_RANKED_KEY, JSON.stringify(clean));
+      window.localStorage.setItem(getAccountStorageKey(LOCAL_RANKED_KEY), JSON.stringify(clean));
     } catch (_err) {}
   }
 
@@ -1127,12 +1145,14 @@
   }
 
   async function refreshRankedProfile() {
+    const requestPlayerId = playerId;
     renderRankedProfileCard(multiState.rankedProfile || getLocalRankedProfile());
     try {
       const profile = await fetchJsonSafely(
         `${RENDER_API_BASE}/api/ranked/profile?playerId=${encodeURIComponent(playerId)}`,
         { cache: "no-store" }
       );
+      if (requestPlayerId !== playerId) return null;
       if (profile) {
         const merged = mergeRankedProfiles(getLocalRankedProfile(), profile);
         multiState.rankedProfile = merged;

@@ -7,6 +7,7 @@
   const TWOCURVE_HOLD_CHANCE = 0.28;
   const MAX_NON_HOLD_STREAK = 3;
   const DUAL_NOTE_PROBABILITY = 0.24; // Chance to spawn 1 left-side (0|1) + 1 right-side (2|3) note together
+  const SYNCOPATED_NOTE_PROBABILITY = 0.42; // Add a short off-beat tap between regular waves
   const SPEED_RAMP_DURATION_MS = 120000;
   const MAX_SPEED_MULTIPLIER = 1.72;
 
@@ -446,6 +447,7 @@
       this.activePointers = new Map();
 
       this.nextSpawnAt = 0;
+      this.nextOffbeatAt = 0;
       this.notesSinceBoss = 0;
       this.nonHoldStreak = 0;
       this.lastLane = -1;
@@ -628,6 +630,7 @@
       this.activePointers.clear();
 
       this.nextSpawnAt = 600;
+      this.nextOffbeatAt = 0;
       this.notesSinceBoss = 0;
       this.nonHoldStreak = 0;
       this.lastLane = -1;
@@ -766,11 +769,12 @@
       }
     }
 
-    spawnNextWave(elapsed) {
+    spawnNextWave(elapsed, { offbeat = false } = {}) {
       const timings = getEndlessTimings(elapsed);
 
-      if (this.notesSinceBoss >= NOTES_PER_BOSS) {
+      if (!offbeat && this.notesSinceBoss >= NOTES_PER_BOSS) {
         this.notesSinceBoss = 0;
+        this.nextOffbeatAt = 0;
         const bossDelay = timings.fallToPauseMs + timings.pauseMs + timings.dashMs + 150;
         const bossStart = elapsed + bossDelay;
         const requiredTaps = 10 + Math.floor(this.random() * 8); // 10..17 random
@@ -789,9 +793,11 @@
         return;
       }
 
-      const isHold =
-        this.nonHoldStreak >= MAX_NON_HOLD_STREAK ||
-        this.random() < HOLD_NOTE_PROBABILITY;
+      // An off-beat is intentionally a quick tap so the player must change
+      // lanes while the previous phrase is still in motion.
+      const isHold = !offbeat &&
+        (this.nonHoldStreak >= MAX_NON_HOLD_STREAK ||
+        this.random() < HOLD_NOTE_PROBABILITY);
       this.nonHoldStreak = isHold ? 0 : this.nonHoldStreak + 1;
 
       let holdKind = "none";
@@ -807,7 +813,7 @@
       }
 
       const allowDual = !isHold || holdKind === "straight";
-      const isDual = allowDual && this.random() < DUAL_NOTE_PROBABILITY;
+      const isDual = !offbeat && allowDual && this.random() < DUAL_NOTE_PROBABILITY;
       let lanes;
       let lanePath = null;
       let bendRatio = 0;
@@ -855,7 +861,7 @@
         this.lastLane = rightLane;
       } else {
         let lane = Math.floor(this.random() * 4);
-        if (lane === this.lastLane && this.random() < 0.65) {
+        if (lane === this.lastLane && (offbeat || this.random() < 0.65)) {
           lane = (lane + 1 + Math.floor(this.random() * 3)) % 4;
         }
         this.lastLane = lane;
@@ -940,12 +946,21 @@
         holdKind === "curved" || holdKind === "twocurve"
           ? holdDurationMs + 260
           : Math.round(holdDurationMs * 0.85);
-      this.notesSinceBoss += 1;
-      this.nextSpawnAt =
-        elapsed +
-        timings.spawnIntervalMs +
-        extraHoldGap +
-        (isDual ? Math.round(timings.spawnIntervalMs * 0.2) : 0);
+      if (!offbeat) {
+        this.notesSinceBoss += 1;
+        const regularGap =
+          timings.spawnIntervalMs +
+          extraHoldGap +
+          (isDual ? Math.round(timings.spawnIntervalMs * 0.2) : 0);
+        this.nextSpawnAt = elapsed + regularGap;
+
+        // Schedule the extra tap roughly halfway to the next phrase. It is
+        // only introduced after the opening so the rhythm ramps in naturally.
+        const canSyncopate = elapsed >= 7000 && this.random() < SYNCOPATED_NOTE_PROBABILITY;
+        this.nextOffbeatAt = canSyncopate
+          ? elapsed + Math.max(340, Math.round(regularGap * 0.46))
+          : 0;
+      }
     }
 
     triggerJudgment(type, x, y, elapsed = null, options = {}) {
@@ -1043,6 +1058,10 @@
       // Spawn infinite waves
       if (elapsed >= this.nextSpawnAt) {
         this.spawnNextWave(elapsed);
+      }
+      if (this.nextOffbeatAt > 0 && elapsed >= this.nextOffbeatAt) {
+        this.nextOffbeatAt = 0;
+        this.spawnNextWave(elapsed, { offbeat: true });
       }
 
       const metrics = this.getLayoutMetrics();
