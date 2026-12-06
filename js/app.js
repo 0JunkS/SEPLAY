@@ -117,6 +117,7 @@
   const multiCasualBtn = document.getElementById("multi-casual-btn");
 
   const multiCancelBtn = document.getElementById("multi-cancel-btn");
+  const multiAiBtn = document.getElementById("multi-ai-btn");
   const multiAbortBtn = document.getElementById("multi-abort-btn");
   const multiLobbyTitle = document.getElementById("multi-lobby-title");
   const multiLobbyTierPill = document.getElementById("multi-lobby-tier-pill");
@@ -1133,6 +1134,10 @@
       }
       if (multiWaitTimer) multiWaitTimer.hidden = true;
       if (multiSpinner) multiSpinner.hidden = true;
+      if (multiAiBtn) {
+        multiAiBtn.hidden = true;
+        multiAiBtn.disabled = false;
+      }
       const oppId = Object.keys(match.players).find((id) => id !== playerId);
       const oppObj = oppId ? match.players[oppId] : null;
       const selfName = (match.players[playerId] && match.players[playerId].displayName) || getSelfDisplayName();
@@ -1167,6 +1172,122 @@
     } catch (_err) {}
   }
 
+  function startLocalAiMatchImmediate() {
+    if (multiState.status !== "waiting" || currentScreen !== "multi") return;
+    cleanupMultiNetwork();
+    multiState.isLocalAi = true;
+    const localProfile = getLocalRankedProfile();
+    multiState.rankedProfile = localProfile;
+    renderTierPill(localProfile, multiQueueType);
+
+    let aiTier = localProfile.tier;
+    if (!aiTier) {
+      const w = localProfile.placementWins || 0;
+      aiTier =
+        localProfile.placementPlayed === 0
+          ? "silver"
+          : w >= 4 ? "se" : w === 3 ? "diamond" : w === 2 ? "gold" : w === 1 ? "silver" : "bronze";
+    }
+    const aiCfg = LOCAL_AI_PROFILES[aiTier] || LOCAL_AI_PROFILES.silver;
+    const tInfo = LOCAL_TIERS.find((t) => t.key === aiTier);
+    const now = Date.now();
+    const botId = `local_ai_${aiTier}`;
+    const localMatch = {
+      matchId: `local_${now}`,
+      queueType: multiQueueType,
+      isBotMatch: true,
+      status: "active",
+      seed: Math.floor(Math.random() * 2147483647),
+      startedAt: now + 1800,
+      endsAt: now + 1800 + MULTI_MAX_DURATION_MS,
+      maxDurationMs: MULTI_MAX_DURATION_MS,
+      winnerId: null,
+      finishReason: null,
+      serverNow: now,
+      players: {
+        [playerId]: {
+          playerId,
+          displayName: getSelfDisplayName(),
+          isBot: false,
+          tier: localProfile.tier || null,
+          tierName: localProfile.tierName || "배치고사",
+          tierImage: localProfile.tierImage || "",
+          lives: MULTI_MAX_LIVES,
+          score: 0,
+          combo: 0,
+        },
+        [botId]: {
+          playerId: botId,
+          displayName: aiCfg.label,
+          isBot: true,
+          tier: aiTier,
+          tierName: tInfo ? tInfo.name : "실버",
+          tierImage: tInfo ? tInfo.image : "./assets/tier-silver.png",
+          lives: MULTI_MAX_LIVES,
+          score: 0,
+          combo: 0,
+        },
+      },
+    };
+    handleMultiMatchSnapshot(localMatch);
+    multiState.localAiInterval = window.setInterval(() => {
+      if (multiState.status !== "playing" || !multiState.match) return;
+      const bot = multiState.match.players[botId];
+      if (!bot) return;
+      if (Math.random() < aiCfg.missRate * 0.6) {
+        bot.combo = 0;
+        bot.lives = Math.max(0, bot.lives - 1);
+      } else {
+        bot.combo += 1;
+        const isPerf = Math.random() < aiCfg.perfectRate;
+        bot.score += (isPerf ? 120 : 90) + Math.min(bot.combo, 30) * 10;
+      }
+      renderMultiLeaderboard(multiState.match);
+      if (bot.lives <= 0) {
+        finishLocalAiMatch(playerId, "knockout");
+      }
+    }, 650);
+    multiState.localDrawTimer = window.setTimeout(() => {
+      if (multiState.status === "playing") {
+        finishLocalAiMatch(null, "timeout_draw");
+      }
+    }, 1800 + MULTI_MAX_DURATION_MS);
+  }
+
+  async function startAiOpponentMatch() {
+    if (multiState.status !== "waiting" || currentScreen !== "multi") return;
+    if (multiAiBtn) multiAiBtn.disabled = true;
+    if (multiStatusTitle) multiStatusTitle.textContent = "AI 상대를 불러오는 중...";
+
+    try {
+      const res = await window.fetch(`${RENDER_API_BASE}/api/multi/ai`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          playerId,
+          displayName: getSelfDisplayName(),
+          queueType: multiQueueType,
+        }),
+      });
+      const ct = (res.headers && res.headers.get && res.headers.get("content-type")) || "";
+      if (res.ok && ct.includes("application/json")) {
+        const data = await res.json();
+        if (multiState.status === "waiting" && currentScreen === "multi" && data && data.match) {
+          if (data.rankedProfile) {
+            multiState.rankedProfile = data.rankedProfile;
+            renderTierPill(data.rankedProfile, multiQueueType);
+          }
+          handleMultiMatchSnapshot(data.match);
+          return;
+        }
+      }
+    } catch (_err) {}
+
+    if (multiState.status === "waiting" && currentScreen === "multi") {
+      startLocalAiMatchImmediate();
+    }
+  }
+
   async function startMultiMatchmaking(queueType = multiQueueType, options = {}) {
     await sendMultiLeave(false);
     activeMode = "multi";
@@ -1179,22 +1300,31 @@
     renderTierPill(multiState.rankedProfile, multiQueueType);
 
     if (multiSpinner) multiSpinner.hidden = false;
+    if (multiAiBtn) {
+      multiAiBtn.hidden = false;
+      multiAiBtn.disabled = false;
+    }
     if (multiStatusTitle) {
       multiStatusTitle.textContent =
         multiQueueType === "ranked" ? "랭킹전 상대를 찾는 중..." : "일반전 상대를 찾는 중...";
     }
     if (multiStatusDesc) {
       multiStatusDesc.innerHTML =
-        "하트 3개로 1대1 대결을 진행합니다.<br />12초 내 매칭이 안 되면 티어 맞춤 AI와 대결합니다.";
+        "하트 3개로 1대1 대결을 진행합니다.<br />실제 상대 매칭을 기다리거나 아래 버튼으로 AI와 바로 대결할 수 있습니다.";
     }
     if (multiWaitTimer) {
-      multiWaitTimer.textContent = "AI 대전 자동 전환까지 12초";
-      multiWaitTimer.hidden = false;
+      multiWaitTimer.textContent = "";
+      multiWaitTimer.hidden = true;
     }
     if (multiMatchVs) multiMatchVs.hidden = true;
 
     showScreen("multi");
     refreshRankedProfile();
+
+    if (options && options.aiOnly) {
+      startAiOpponentMatch();
+      return;
+    }
 
     if (typeof window.EventSource === "function") {
       try {
@@ -1227,9 +1357,6 @@
       displayName: getSelfDisplayName(),
       queueType: multiQueueType,
     };
-    if (options && Number.isFinite(options.botWaitMs)) {
-      queueBody.botWaitMs = options.botWaitMs;
-    }
 
     let data = null;
     let isStaticSite = false;
@@ -1266,108 +1393,19 @@
 
     if (!data) {
       cleanupMultiNetwork();
-      multiState.isLocalAi = true;
       const localProfile = getLocalRankedProfile();
       multiState.rankedProfile = localProfile;
       renderTierPill(localProfile, multiQueueType);
 
-      const waitMs =
-        options && Number.isFinite(options.botWaitMs) ? Math.max(100, options.botWaitMs) : 12000;
-      multiState.botFallbackAt = Date.now() + waitMs;
       if (multiStatusTitle) {
         multiStatusTitle.textContent = isStaticSite
-          ? "Render 웹 서비스 미연결 · AI 매칭 대기"
-          : "서버 오프라인 · AI 매칭 대기";
+          ? "Render 웹 서비스 미연결"
+          : "서버 오프라인";
       }
       if (multiStatusDesc) {
         multiStatusDesc.innerHTML =
-          "하트 3개로 1대1 대결을 진행합니다.<br />12초 후 티어 맞춤 AI와 대결합니다.";
+          "실제 상대 매칭 서버에 연결되지 않았습니다.<br />아래 'AI랑 같이 하기' 버튼으로 바로 대결할 수 있습니다.";
       }
-      if (multiWaitTimer) multiWaitTimer.hidden = false;
-      multiState.waitTimerInterval = window.setInterval(() => {
-        if (multiState.status !== "waiting") return;
-        const remSec = Math.max(0, Math.ceil((multiState.botFallbackAt - Date.now()) / 1000));
-        if (multiWaitTimer) {
-          multiWaitTimer.textContent =
-            remSec > 0 ? `AI 대전 자동 전환까지 ${remSec}초` : "AI 상대를 불러오는 중...";
-        }
-      }, 250);
-
-      multiState.localBotTimer = window.setTimeout(() => {
-        if (multiState.status !== "waiting" || currentScreen !== "multi") return;
-        let aiTier = localProfile.tier;
-        if (!aiTier) {
-          const w = localProfile.placementWins || 0;
-          aiTier =
-            localProfile.placementPlayed === 0
-              ? "silver"
-              : w >= 4 ? "se" : w === 3 ? "diamond" : w === 2 ? "gold" : w === 1 ? "silver" : "bronze";
-        }
-        const aiCfg = LOCAL_AI_PROFILES[aiTier] || LOCAL_AI_PROFILES.silver;
-        const tInfo = LOCAL_TIERS.find((t) => t.key === aiTier);
-        const now = Date.now();
-        const botId = `local_ai_${aiTier}`;
-        const localMatch = {
-          matchId: `local_${now}`,
-          queueType: multiQueueType,
-          isBotMatch: true,
-          status: "active",
-          seed: Math.floor(Math.random() * 2147483647),
-          startedAt: now + 1800,
-          endsAt: now + 1800 + MULTI_MAX_DURATION_MS,
-          maxDurationMs: MULTI_MAX_DURATION_MS,
-          winnerId: null,
-          finishReason: null,
-          serverNow: now,
-          players: {
-            [playerId]: {
-              playerId,
-              displayName: getSelfDisplayName(),
-              isBot: false,
-              tier: localProfile.tier || null,
-              tierName: localProfile.tierName || "배치고사",
-              tierImage: localProfile.tierImage || "",
-              lives: MULTI_MAX_LIVES,
-              score: 0,
-              combo: 0,
-            },
-            [botId]: {
-              playerId: botId,
-              displayName: aiCfg.label,
-              isBot: true,
-              tier: aiTier,
-              tierName: tInfo ? tInfo.name : "실버",
-              tierImage: tInfo ? tInfo.image : "./assets/tier-silver.png",
-              lives: MULTI_MAX_LIVES,
-              score: 0,
-              combo: 0,
-            },
-          },
-        };
-        handleMultiMatchSnapshot(localMatch);
-        multiState.localAiInterval = window.setInterval(() => {
-          if (multiState.status !== "playing" || !multiState.match) return;
-          const bot = multiState.match.players[botId];
-          if (!bot) return;
-          if (Math.random() < aiCfg.missRate * 0.6) {
-            bot.combo = 0;
-            bot.lives = Math.max(0, bot.lives - 1);
-          } else {
-            bot.combo += 1;
-            const isPerf = Math.random() < aiCfg.perfectRate;
-            bot.score += (isPerf ? 120 : 90) + Math.min(bot.combo, 30) * 10;
-          }
-          renderMultiLeaderboard(multiState.match);
-          if (bot.lives <= 0) {
-            finishLocalAiMatch(playerId, "knockout");
-          }
-        }, 650);
-        multiState.localDrawTimer = window.setTimeout(() => {
-          if (multiState.status === "playing") {
-            finishLocalAiMatch(null, "timeout_draw");
-          }
-        }, 1800 + MULTI_MAX_DURATION_MS);
-      }, waitMs);
       return;
     }
 
@@ -1377,7 +1415,7 @@
     }
     if (multiStatusDesc) {
       multiStatusDesc.innerHTML =
-        "하트 3개로 1대1 대결을 진행합니다.<br />12초 내 매칭이 안 되면 티어 맞춤 AI와 대결합니다.";
+        "하트 3개로 1대1 대결을 진행합니다.<br />실제 상대 매칭을 기다리거나 아래 버튼으로 AI와 바로 대결할 수 있습니다.";
     }
     if (data.rankedProfile) {
       multiState.rankedProfile = data.rankedProfile;
@@ -1385,17 +1423,6 @@
     }
     if (data.status === "matched" && data.match) {
       handleMultiMatchSnapshot(data.match);
-    } else if (data.botFallbackAt) {
-      const offset = (data.serverNow || Date.now()) - Date.now();
-      multiState.botFallbackAt = data.botFallbackAt - offset;
-      multiState.waitTimerInterval = window.setInterval(() => {
-        if (multiState.status !== "waiting") return;
-        const remSec = Math.max(0, Math.ceil((multiState.botFallbackAt - Date.now()) / 1000));
-        if (multiWaitTimer) {
-          multiWaitTimer.textContent =
-            remSec > 0 ? `AI 대전 자동 전환까지 ${remSec}초` : "AI 상대를 불러오는 중...";
-        }
-      }, 250);
     }
   }
 
@@ -1673,6 +1700,10 @@
       sendMultiLeave(false);
       showScreen(multiQueueType === "ranked" ? "ranked" : "multi-mode");
     });
+  }
+
+  if (multiAiBtn) {
+    multiAiBtn.addEventListener("click", startAiOpponentMatch);
   }
 
   if (multiAbortBtn) {

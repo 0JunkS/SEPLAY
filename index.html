@@ -167,7 +167,7 @@
 
         <div class="ranked-layout" role="region" aria-label="랭킹전 티어표">
           <div class="ranked-chart-wrap">
-            <img src="./assets/tier-chart.png" alt="Ranked TIERS (브론즈, 실버, 골드, 다이아, SE)" class="ranked-chart-img"
+            <img src="./assets/tier-chart.png?v=20261206-2" alt="Ranked TIERS (브론즈, 실버, 골드, 다이아, SE)" class="ranked-chart-img"
               draggable="false" />
           </div>
 
@@ -214,7 +214,7 @@
             <p class="multi-status-title" id="multi-status-title">상대방을 찾는 중...</p>
             <p class="multi-status-desc" id="multi-status-desc">
               하트 3개로 1대1 대결을 진행합니다.<br />
-              하트가 먼저 모두 사라지면 패배, 5분 경과 시 무승부입니다.
+              실제 상대 매칭을 기다리거나 아래 버튼으로 AI와 바로 대결할 수 있습니다.
             </p>
             <p class="multi-wait-timer" id="multi-wait-timer" hidden></p>
             <div class="multi-match-vs" id="multi-match-vs" hidden>
@@ -222,10 +222,16 @@
               <span class="multi-match-sep">VS</span>
               <span class="multi-match-player" id="multi-vs-opp">상대</span>
             </div>
-            <button type="button" class="login-action-btn login-action-btn--secondary multi-abort-btn"
-              id="multi-abort-btn">
-              매칭 취소
-            </button>
+            <div class="multi-lobby-actions">
+              <button type="button" class="login-action-btn login-action-btn--primary multi-ai-btn"
+                id="multi-ai-btn">
+                AI랑 같이 하기
+              </button>
+              <button type="button" class="login-action-btn login-action-btn--secondary multi-abort-btn"
+                id="multi-abort-btn">
+                매칭 취소
+              </button>
+            </div>
           </div>
         </div>
       </section>

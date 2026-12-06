@@ -544,29 +544,24 @@ function pruneStaleQueue(queueType) {
   const now = Date.now();
   const q = multiQueues[queueType];
   for (let i = q.length - 1; i >= 0; i -= 1) {
-    if (now - q[i].joinedAt > MULTI_QUEUE_STALE_MS) {
+    const lastActive = q[i].lastSeen || q[i].joinedAt;
+    if (now - lastActive > MULTI_QUEUE_STALE_MS) {
       if (q[i].botTimer) clearTimeout(q[i].botTimer);
       q.splice(i, 1);
     }
   }
 }
 
-function pairWithAiBot(playerId, queueType) {
-  const q = multiQueues[queueType];
-  const idx = q.findIndex((entry) => entry.playerId === playerId);
-  if (idx === -1) return;
-  const [human] = q.splice(idx, 1);
-  if (human.botTimer) clearTimeout(human.botTimer);
-
+function createAiMatchForPlayer({ playerId, displayName, queueType }) {
   const store = readStore();
-  const rankedRecord = getOrDefaultRankedRecord(store, human.playerId, human.displayName);
+  const rankedRecord = getOrDefaultRankedRecord(store, playerId, displayName);
   const aiTier = chooseAiTierForPlayer(rankedRecord);
   const aiCfg = AI_TIER_PROFILES[aiTier] || AI_TIER_PROFILES.silver;
 
-  createAndStartMatch({
+  const matchSnapshot = createAndStartMatch({
     p1: {
-      playerId: human.playerId,
-      displayName: human.displayName,
+      playerId,
+      displayName,
       isBot: false,
       tier: rankedRecord.tier || null,
     },
@@ -579,6 +574,21 @@ function pairWithAiBot(playerId, queueType) {
     queueType,
     isBotMatch: true,
     aiTier,
+  });
+
+  return { matchSnapshot, rankedRecord };
+}
+
+function pairWithAiBot(playerId, queueType) {
+  const q = multiQueues[queueType];
+  const idx = q.findIndex((entry) => entry.playerId === playerId);
+  if (idx === -1) return;
+  const [human] = q.splice(idx, 1);
+  if (human.botTimer) clearTimeout(human.botTimer);
+  createAiMatchForPlayer({
+    playerId: human.playerId,
+    displayName: human.displayName,
+    queueType,
   });
 }
 
@@ -978,26 +988,58 @@ const server = http.createServer(async (req, res) => {
       }
 
       const joinedAt = Date.now();
-      const botTimer = setTimeout(() => {
-        pairWithAiBot(playerId, queueType);
-      }, botWaitMs);
-      botTimer.unref();
-
       queue.push({
         playerId,
         displayName,
         queueType,
         tier: rankedRecord.tier || null,
         joinedAt,
-        botTimer,
+        lastSeen: joinedAt,
+        botTimer: null,
       });
 
       sendJson(res, 200, {
         status: "waiting",
         queueType,
         queueSize: queue.length,
-        botFallbackAt: joinedAt + botWaitMs,
         serverNow: joinedAt,
+        rankedProfile: serializeRankedProfile(rankedRecord),
+      });
+    } catch (err) {
+      sendJson(res, 400, { error: err.message || "Bad Request" });
+    }
+    return;
+  }
+
+  if (pathname === "/api/multi/ai" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const playerId = String(body.playerId || "").trim().slice(0, 80);
+      const displayName = String(body.displayName || "").trim().slice(0, 24) || "플레이어";
+      const queueType = body.queueType === "ranked" ? "ranked" : "casual";
+      if (!playerId) {
+        sendJson(res, 400, { error: "playerId is required" });
+        return;
+      }
+
+      const existingMatchId = playerMatchMap.get(playerId);
+      const existingMatch = existingMatchId ? multiMatches.get(existingMatchId) : null;
+      if (existingMatch && existingMatch.status === "active") {
+        existingMatch.players[playerId].lastSeen = Date.now();
+        sendJson(res, 200, { status: "matched", match: serializeMatch(existingMatch) });
+        return;
+      }
+      playerMatchMap.delete(playerId);
+      removeFromQueue(playerId);
+
+      const { matchSnapshot, rankedRecord } = createAiMatchForPlayer({
+        playerId,
+        displayName,
+        queueType,
+      });
+      sendJson(res, 200, {
+        status: "matched",
+        match: matchSnapshot,
         rankedProfile: serializeRankedProfile(rankedRecord),
       });
     } catch (err) {
@@ -1028,6 +1070,7 @@ const server = http.createServer(async (req, res) => {
 
     const qEntry = findWaitingEntry(playerId);
     if (qEntry) {
+      qEntry.lastSeen = Date.now();
       sendJson(res, 200, {
         status: "waiting",
         queueType: qEntry.queueType,
