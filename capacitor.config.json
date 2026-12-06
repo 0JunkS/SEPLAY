@@ -1,0 +1,9 @@
+{
+  "appId": "com.seplay.game",
+  "appName": "SE PLAY",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "android": {
+    "backgroundColor": "#f1eee8"
+  }
+}

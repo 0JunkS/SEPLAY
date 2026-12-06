@@ -5,9 +5,19 @@
   "main": "server.js",
   "scripts": {
     "build": "node --check server.js",
-    "start": "node server.js"
+    "start": "node server.js",
+    "mobile:prepare": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-mobile.ps1",
+    "mobile:sync": "npm run mobile:prepare && npx cap sync android",
+    "mobile:apk": "npm run mobile:sync && cd android && gradlew.bat assembleDebug"
   },
   "engines": {
     "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/core": "^8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.6.3"
   }
 }
