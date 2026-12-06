@@ -936,11 +936,15 @@
         });
       }
 
+      const extraHoldGap =
+        holdKind === "curved" || holdKind === "twocurve"
+          ? holdDurationMs + 260
+          : Math.round(holdDurationMs * 0.85);
       this.notesSinceBoss += 1;
       this.nextSpawnAt =
         elapsed +
         timings.spawnIntervalMs +
-        Math.round(holdDurationMs * 0.85) +
+        extraHoldGap +
         (isDual ? Math.round(timings.spawnIntervalMs * 0.2) : 0);
     }
 
@@ -1124,6 +1128,11 @@
             this.notes.splice(i, 1);
           }
         } else if (note.state === "missed") {
+          const missRef = note.holdMissedAt > 0 ? note.holdMissedAt : note.alignAt + note.hitWindowMs * 0.78;
+          if (elapsed - missRef >= 240) {
+            this.notes.splice(i, 1);
+            continue;
+          }
           const isPathNote = note.holdKind === "curved" || note.holdKind === "twocurve";
           const tailPos = isPathNote
             ? this.getPathSlicePosition(note, 1, elapsed, metrics)
@@ -1352,6 +1361,10 @@
 
       note.state = "fading_hit";
       note.fadeStart = elapsed;
+      const idx = this.notes.indexOf(note);
+      if (idx !== -1) {
+        this.notes.splice(idx, 1);
+      }
       this.hits += 1;
       this.combo += 1;
       if (this.combo > this.maxCombo) this.maxCombo = this.combo;
@@ -1596,7 +1609,12 @@
             : note.state === "fading_hit"
             ? 1
             : 0;
-        const sampleTime = note.state === "fading_hit" ? note.fadeStart : elapsed;
+        const sampleTime =
+          note.state === "holding"
+            ? Math.min(elapsed, note.releaseAt)
+            : note.state === "fading_hit"
+            ? Math.min(note.fadeStart, note.releaseAt)
+            : elapsed;
 
         if (note.holdKind === "twocurve") {
           const knots = [uStart, note.bendRatio, note.bendEndRatio, 1]
@@ -1879,8 +1897,11 @@
         let shapeScale = 1;
         if (note.state === "fading_hit") {
           const fp = Math.min(1, (elapsed - note.fadeStart) / 145);
-          shapeAlpha = 1 - fp;
+          shapeAlpha = note.isHold ? 0 : 1 - fp;
           shapeScale = 1 + 0.16 * fp;
+        } else if (note.state === "missed") {
+          const missRef = note.holdMissedAt > 0 ? note.holdMissedAt : note.alignAt + note.hitWindowMs * 0.78;
+          shapeAlpha = Math.max(0, 1 - (elapsed - missRef) / 240);
         }
 
         if (shapeAlpha > 0.01) {
